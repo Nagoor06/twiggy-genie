@@ -43,7 +43,7 @@ def new_page(browser, url, w, h, script=None):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url, timeout=90000)
     expect(page.locator("#connected")).to_have_text("Ready to order", timeout=25000)
-    page.wait_for_function("document.fonts.status === 'loaded'")
+    page.evaluate("() => document.fonts.ready.then(() => true)")
     return page, errors
 
 
@@ -142,7 +142,8 @@ def check_voice(browser, url):
     listening()
     capture(page,"voice-390")
     page.evaluate("endSpeech()")
-    page.wait_for_function("starts === 2")
+    listening()
+    assert page.evaluate("starts === 2")
     page.evaluate("say('Show',false)")
     expect(page.locator("#voice-hint")).to_have_text("Show")
     expect(page.locator(".bubble")).to_have_count(0)
