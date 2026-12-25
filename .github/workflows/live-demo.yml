@@ -33,18 +33,33 @@ jobs:
 
           with sync_playwright() as pw:
               browser = pw.chromium.launch()
-              for width, height in [(1440, 900), (390, 844)]:
-                  page = browser.new_page(viewport={"width": width, "height": height})
+              for width, height in [(1440, 900), (390, 844), (320, 568), (844, 390)]:
+                  page = browser.new_page(viewport={"width": width, "height": height}, is_mobile=width<=880, has_touch=width<=880)
                   errors = []
                   page.on("pageerror", lambda exc: errors.append(str(exc)))
-                  page.goto(os.environ["DEMO_URL"], timeout=120000)
-                  expect(page.locator("#connected")).to_have_text("Connected to Twiggy MCP", timeout=30000)
+                  with page.expect_response("**/api/auth/guest", timeout=100000) as session:
+                      page.goto(os.environ["DEMO_URL"], timeout=120000)
+                  assert session.value.json() == {"ok": True}
+                  cookie = next(c for c in page.context.cookies() if c["name"] == "twiggy")
+                  assert cookie["httpOnly"] and cookie["secure"] and cookie["sameSite"] == "Strict"
+                  assert "twiggy=" not in page.evaluate("document.cookie")
+                  expect(page.locator("#connected")).to_have_text("Ready to order", timeout=30000)
                   assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-                  page.get_by_role("button", name="Spicy & bold").click()
+                  with page.expect_response("**/api/chat", timeout=30000) as stream:
+                      page.get_by_role("button", name="Spicy & bold").click()
+                  expect(page.locator("#send")).to_be_enabled(timeout=30000)
+                  content = stream.value.text()
+                  assert "event: done" in content and "event: progress" in content
+                  for key in ("event: tool", "event: result", "preview_order", "confirmation_id", "add_to_cart", '"args"'):
+                      assert key not in content, "Found internal data in public progress events"
                   expect(page.get_by_role("button", name="Yes, place order")).to_be_enabled(timeout=30000)
                   expect(page.locator("#count")).to_have_text("1", timeout=10000)
-                  page.locator(".trace summary").first.click()
-                  expect(page.locator(".trace").first).to_contain_text("preview_order")
+                  page.locator(".steps summary").first.click()
+                  expect(page.locator(".steps").first).to_contain_text("Reviewing your total")
+                  if width <= 880:
+                      page.locator("#mobile-cart").click()
+                      expect(page.locator("#cart-sheet")).to_be_visible()
+                      page.locator("#close-cart").click()
                   page.get_by_role("button", name="Not now").click()
                   expect(page.locator(".reply")).to_have_count(2, timeout=10000)
                   expect(page.locator("#send")).to_be_enabled(timeout=30000)
@@ -53,5 +68,7 @@ jobs:
                   assert not errors, errors
                   print(f"{width}x{height} passed. A guest declined the preview. No orders created.")
                   page.close()
+              from tests.browser_check import check_voice
+              check_voice(browser, os.environ["DEMO_URL"])
               browser.close()
           PY
