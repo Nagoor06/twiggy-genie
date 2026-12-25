@@ -362,6 +362,8 @@ async function send(raw, fromVoice=false, visibleText=""){
           progress.hidden=true;
           output.textContent=payload.text;
           finish(answer,payload);
+          // The cart refresh is part of this turn. Do not offer taps we would ignore.
+          answer.querySelectorAll("button").forEach(el=>el.disabled=true);
           if(steps.childElementCount>1)answer.append(steps);
           result=payload;
         }else if(type==="error")throw new Error(payload.detail);
@@ -377,6 +379,7 @@ async function send(raw, fromVoice=false, visibleText=""){
   }finally{
     await refresh().catch(notify);
     busy=false;
+    answer.querySelectorAll("button").forEach(el=>el.disabled=false);
     $("#send").disabled=false;
     scrollEnd();
     voice.reply(result);

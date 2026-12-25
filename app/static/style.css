@@ -337,6 +337,28 @@ fieldset{min-width:0}
   .ideas svg:not(.icon){height:clamp(39px,7.7dvh,53px)}
   #welcome p{font-size:13px}
 }
+/* Respond to space left after the input, safe area and voice controls. */
+@media(max-width:600px){
+  #timeline{container:conversation / size}
+}
+@container conversation (max-height:485px){
+  .hero-art{width:clamp(110px,32cqh,164px);margin-bottom:3px}
+  .ideas{margin-top:12px;gap:9px}
+  .ideas button{padding:8px 4px}
+  .ideas svg:not(.icon){height:clamp(36px,11cqh,52px)}
+}
+@container conversation (max-height:370px){
+  #welcome p{display:none}
+  h1{font-size:27px}
+  .ideas{margin-top:10px;gap:8px}
+  .ideas button{padding-block:6px;gap:3px;font-size:14px}
+}
+@container conversation (max-height:305px){
+  .hero-art{display:none}
+}
+@container conversation (max-height:242px){
+  .ideas small{display:none}
+}
 @media(max-width:880px) and (orientation:landscape){
   :root{--pad:max(14px,env(safe-area-inset-left),env(safe-area-inset-right))}
   header{padding-inline:var(--pad)}

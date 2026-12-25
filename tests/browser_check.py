@@ -62,6 +62,11 @@ def visible_layout(page):
     assert layout["left"] >= 0 and layout["right"] <= layout["width"],layout
 
 
+def visible_choices(page):
+    for choice in page.locator(".ideas button").all():
+        expect(choice).to_be_in_viewport(ratio=0.999)
+
+
 def capture(page, name):
     if os.getenv("TWIGGY_CAPTURE"):
         dest = Path("test-output")
@@ -73,6 +78,7 @@ def check_sizes(browser, url):
     for w,h in [(320,568),(360,740),(390,844),(430,932),(844,390),(768,1024),(1440,900)]:
         page, errors = new_page(browser,url,w,h)
         visible_layout(page)
+        visible_choices(page)
         for selector in ["#mic","#send","#new","#history"]:
             expect(page.locator(selector)).to_be_visible()
         if w in (320,390,844,1440):
@@ -140,6 +146,7 @@ def check_voice(browser, url):
 
     mic.click()
     listening()
+    visible_choices(page)
     capture(page,"voice-390")
     page.evaluate("endSpeech()")
     listening()
