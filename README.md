@@ -4,7 +4,17 @@ Order from a seeded food catalogue through an MCP client or a streaming web chat
 
 **Stack** · FastAPI, SQLite, official MCP Python SDK, browser JavaScript, server-sent events. Python 3.12 is the tested interpreter. Local mode requires no model key.
 
-## Deploy the demo
+## Try the live app
+
+[Open Twiggy Genie](https://twiggy-genie-nagoor06.onrender.com/) · [API docs](https://twiggy-genie-nagoor06.onrender.com/docs) · [Health](https://twiggy-genie-nagoor06.onrender.com/health) · [Live checks](https://github.com/Nagoor06/twiggy-genie/actions/workflows/live-demo.yml)
+
+No sign-up is required. Choose **Spicy & bold** and expand the tool trace to see how a guest order reaches preview. Select **Not now** and open Orders to check that nothing was placed. Use synthetic details only. The first visit after idle time can take a minute.
+
+- MCP endpoint `https://twiggy-genie-nagoor06.onrender.com/mcp` (Streamable HTTP with a bearer token).
+- Get a fresh token via `POST https://twiggy-genie-nagoor06.onrender.com/api/eval/token` with the profile JSON shown below. Each request creates a separate identity.
+- With the dependencies installed, run `python mcp_demo.py --base https://twiggy-genie-nagoor06.onrender.com` to discover all eight tools and build a preview.
+
+## Deploy your own copy
 
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/Nagoor06/twiggy-genie) uses the public source on the default branch. Review the free Docker web service before creating it. For a fork, replace the repository URL in this link. The server automatically accepts the exact hostname Render assigns and uses secure cookies. No API key is required.
 

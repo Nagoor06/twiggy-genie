@@ -1,0 +1,57 @@
+name: Live demo check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/live-demo.yml']
+permissions:
+  contents: read
+jobs:
+  demo:
+    if: github.repository == 'Nagoor06/twiggy-genie'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      DEMO_URL: https://twiggy-genie-nagoor06.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt playwright
+      - name: Check public health and MCP discovery through preview
+        run: python mcp_demo.py --base "$DEMO_URL"
+      - run: python -m playwright install --with-deps chromium
+      - name: Verify guest chat, confirmation gate and empty order history
+        run: |
+          python - <<'PY'
+          import os
+          from playwright.sync_api import expect, sync_playwright
+
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch()
+              for width, height in [(1440, 900), (390, 844)]:
+                  page = browser.new_page(viewport={"width": width, "height": height})
+                  errors = []
+                  page.on("pageerror", lambda exc: errors.append(str(exc)))
+                  page.goto(os.environ["DEMO_URL"], timeout=120000)
+                  expect(page.locator("#connected")).to_have_text("Connected to Twiggy MCP", timeout=30000)
+                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                  page.get_by_role("button", name="Spicy & bold").click()
+                  expect(page.get_by_role("button", name="Yes, place order")).to_be_enabled(timeout=30000)
+                  expect(page.locator("#count")).to_have_text("1", timeout=10000)
+                  page.locator(".trace summary").first.click()
+                  expect(page.locator(".trace").first).to_contain_text("preview_order")
+                  page.get_by_role("button", name="Not now").click()
+                  expect(page.locator(".reply")).to_have_count(2, timeout=10000)
+                  expect(page.locator("#send")).to_be_enabled(timeout=30000)
+                  page.locator("#history").click()
+                  expect(page.locator("#order-list")).to_contain_text("Your placed orders will appear here", timeout=10000)
+                  assert not errors, errors
+                  print(f"{width}x{height} passed. A guest declined the preview. No orders created.")
+                  page.close()
+              browser.close()
+          PY
