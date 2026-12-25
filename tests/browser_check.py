@@ -8,7 +8,7 @@ from .runtime import running
 # Chromium's test runner has no microphone. Supply only recognition and synthesis
 # events. The real app, network, SSE stream, cart and confirmation logic still run.
 SPEECH = """
-let starts = 0, overlap = false, listening = null, reading = null;
+Object.assign(window, {starts: 0, overlap: false, listening: null, reading: null});
 window.SpeechRecognition = class {
     start() {
         if (reading || listening) overlap = true;
