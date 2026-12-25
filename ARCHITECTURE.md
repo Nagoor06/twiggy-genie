@@ -1,0 +1,67 @@
+# How Twiggy Genie works
+
+## Boundaries
+
+A single FastAPI process serves static assets, the Commerce API, chat and an official Python SDK Streamable HTTP server. SQLite runs in WAL mode. The free Render demo has temporary storage. Use a mounted volume for durable state. The seed catalogue is immutable for the lifetime of the process. This deployment uses one worker so the per-user async dialogue locks are shared.
+
+```mermaid
+flowchart TD
+  A[External MCP client] -->|Bearer| M[Streamable HTTP /mcp]
+  W[Web UI] -->|Chat SSE| G[Genie dialogue controller]
+  G -->|SDK client via ASGI HTTP| M
+  W -->|Profile, cart and order SSE| R[REST API]
+  M --> C[Commerce rules]
+  R --> C
+  C --> D[(SQLite)]
+  C --> S[Seed indexes]
+```
+
+Genie uses a fresh SDK session per turn. Its HTTP transport dispatches ASGI requests in the same process. Each MCP request passes through the bearer check. The external client test uses an actual TCP socket. The model, when enabled, sees only an ambiguous user message, dish names and cuisines. It can return search hints. It has no checkout capability. The controller alone decides which tools to invoke.
+
+## Storage and isolation
+
+| Table | Ownership and purpose |
+| --- | --- |
+| users | Random ID, optional normalized email and salted scrypt password hash, profile JSON, revision and dialogue state |
+| sessions | Digest of a random 32-byte bearer, user ID and expiry after 24 hours |
+| cart | One row per user and dish. Quantities are integers from 1 to 99 |
+| previews | One current digest per user with revision, expiry, stage and total |
+| orders | Random order ID, owner, immutable cart and address snapshot, creation and optional cancellation times |
+
+A caller never supplies the owner ID. HTTP requests derive it from the authenticated session. Every order lookup includes the owner, even for cancellation and SSE. Guest and evaluation profiles are isolated users. Signing up creates a distinct account. The browser uses an HttpOnly, SameSite=Strict cookie. MCP always requires the Authorization header. The UI never stores the token in localStorage. With HTTPS, enable the Secure cookie flag.
+
+## Policy before writes
+
+1. Ingest only declared restaurant fields. Descriptions, including all eight hostile strings, never enter tool responses or the planner. Render user and tool strings via textContent.
+2. Intersect extra request restrictions with the saved diet and allergen set. Vegetarian excludes eggs. Jain additionally requires jain_friendly. Eggetarian permits veg and egg. Nonveg permits every category, subject to exclusions.
+3. The hard cap is the smaller of the profile limit and a supplied request limit. An explicit under ₹300 means at most ₹299 for integer rupee prices. Search divides remaining money by portions. A quote can explain a rejected total without a mutation.
+4. In a writer transaction, apply edits, recompute the whole cart, reject closed or cross-city restaurants, mixed restaurants, diet conflicts and over-limit totals. A failed swap rolls back its deletion. Every accepted change invalidates all previews. Changing the profile clears the cart.
+5. Re-read the catalogue and recalculate the cart at preview and checkout. Meal times use the longest prep in a single kitchen plus travel. Travel is the ceiling of Haversine distance in km times 60/24. Optional address coordinates override the city-centre point. The street text is not geocoded. The seed is_open flag is authoritative.
+
+## Consent protocol
+
+```mermaid
+stateDiagram-v2
+  [*] --> Editing
+  Editing --> Reviewed: preview_order
+  Reviewed --> Placed: valid ID and total up to ₹2000
+  Reviewed --> Reconfirm: valid ID and total over ₹2000
+  Reconfirm --> Placed: rotated ID and explicit high-value flag
+  Reviewed --> Editing: edit or expiry
+  Reconfirm --> Editing: edit or expiry
+  Placed --> [*]
+```
+
+Preview mints a random capability with a five-minute lifetime. The commerce table stores the digest. Genie's server-side dialogue retains the pending ID so the UI never needs to read or echo it. Tool traces omit that field. New previews replace the previous one. A cart revision, owner, total, expiry and token must all match. Stage one cannot be skipped by setting the high-value flag early. The second token keeps the original expiry.
+
+Checkout uses BEGIN IMMEDIATE. Validation, inserting one immutable order, removing the cart and consuming the confirmation commit together. Competing requests see the consumed state. There is no external payment or delivery side effect. In a real payment integration, persist an idempotency key and an outbox record in that same transaction.
+
+Genie accepts only a small set of complete affirmative utterances in the pending state. Any intervening turn discards that consent opportunity. An external MCP host controls its own conversation. The backend can verify token sequence and ownership but cannot prove a human saw a third-party host's prompt. A trusted UI approval channel would be necessary for that guarantee.
+
+## Dialogue, simulation and failure modes
+
+- When no food intent or referent is available, ask one question. Preserve constraints between turns tied to the cart revision. Resolve numbered options and one-line edits. With multiple ambiguous lines, ask which to change.
+- Search the local catalogue, rank by dish rating, restaurant rating, ETA and price, and recheck the selected menu. Time-of-day suggestions use IST. The agent never silently substitutes a different dish when the requested item is missing.
+- Order status is computed from elapsed time. The five stages advance every 15 seconds by default, including across restarts. Cancellation is allowed during PLACED and ACCEPTED. The authenticated SSE endpoint emits a new event on each observed transition and then closes at DELIVERED or CANCELLED.
+- Keep the seeded catalogue consistent across a release. For multiple workers, move dialogue locking to shared transactional state, move SQLite to a shared database and use a push broker for large subscriber counts.
+- This is a competition simulator. Public guest/token creation needs edge rate limits, abuse monitoring and data retention controls before a production rollout. Menu labels cannot establish kitchen cross-contact or unlabelled ingredient safety. Confirm real-world allergies with the restaurant.

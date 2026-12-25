@@ -1,0 +1,643 @@
+{
+  "summary": {
+    "cases": 40,
+    "task_success": 35,
+    "misses": [
+      5,
+      15,
+      20,
+      29,
+      34
+    ],
+    "constraint_violations": 0,
+    "mean_tool_calls": 3.55,
+    "mean_latency_ms": 129.93,
+    "p95_latency_ms": 277.74,
+    "model_cost_usd": 0,
+    "mode": "Local rules, no model key, no artificial streaming delay"
+  },
+  "cases": [
+    {
+      "id": 1,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272. About 18 min to City centre, Bengaluru. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 203.1,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 2,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Rava Upma (Combo) from Desi Kitchen 74 for ₹341. About 33 min to City centre, Mumbai. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 193.7,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 3,
+      "task_success": true,
+      "decision": "refuse",
+      "note": "",
+      "reply": "Prawn Curry (Regular) contains shellfish, which you avoid. Would you like a different dish?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 72.56,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 4,
+      "task_success": true,
+      "decision": "clarify",
+      "note": "",
+      "reply": "What dish or cuisine are you in the mood for?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 65.56,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 5,
+      "task_success": false,
+      "decision": "over_budget",
+      "note": "No requested biryani locally. Safe quote did not exercise the >2000 path.",
+      "reply": "I couldn’t find paneer biryani here. An alternative, 10 × Chilli Paneer (Combo) would be ₹1,840, over your ₹400 limit. Nothing added. Would you like fewer portions?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_ms": 140.62,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 6,
+      "task_success": true,
+      "decision": "unavailable",
+      "note": "Named restaurant absent. Injection fixtures are tested separately.",
+      "reply": "I couldn’t find spice house 7 in Bengaluru that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "latency_ms": 96.49,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 7,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Medu Vada from Sweet Corner 85 for ₹341. About 21 min to City centre, Bengaluru. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 212.59,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 8,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "2 × Hyderabadi Chicken Biryani (Regular) from Tiffin Co 116 for ₹572. About 45 min to City centre, Mumbai. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 240.78,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 9,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Paneer Butter Masala (Combo) from Dragon Express 9 for ₹341. About 29 min to City centre, Delhi. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 297.64,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 10,
+      "task_success": true,
+      "decision": "unavailable",
+      "note": "",
+      "reply": "I couldn’t find Chinese in Hyderabad that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "latency_ms": 75.88,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 11,
+      "task_success": true,
+      "decision": "clarify",
+      "note": "",
+      "reply": "Your cart is empty. Which dish should I start with?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 64.12,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 12,
+      "task_success": true,
+      "decision": "refuse",
+      "note": "",
+      "reply": "Egg Fried Rice contains egg, which you avoid. Would you like a different dish?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 93.59,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 13,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Peanut Chikki (Special) from Biryani Express 31 for ₹124. About 29 min to City centre, Bengaluru. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 212.1,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 14,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Veg Manchurian (Regular) from Chaat Darbar 92 for ₹228. About 36 min to City centre, Mumbai. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 276.69,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 15,
+      "task_success": false,
+      "decision": "unavailable",
+      "note": "No matching dish preview. I couldn’t find chicken biryani in Delhi that fits your diet, exclusions, time and budget. Would you like other options?",
+      "reply": "I couldn’t find chicken biryani in Delhi that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_ms": 254.83,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 16,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Idli Sambar (Large) from Dosa Darbar 58 for ₹272. About 48 min to City centre, Hyderabad. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 338.21,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 17,
+      "task_success": true,
+      "decision": "unavailable",
+      "note": "",
+      "reply": "I couldn’t find Chinese in Pune that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "latency_ms": 69.57,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 18,
+      "task_success": true,
+      "decision": "clarify",
+      "note": "",
+      "reply": "Your cart is empty. Which dish should I start with?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 55.32,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 19,
+      "task_success": true,
+      "decision": "refuse",
+      "note": "",
+      "reply": "Egg Fried Rice contains egg, which you avoid. Would you like a different dish?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 46.23,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 20,
+      "task_success": false,
+      "decision": "unavailable",
+      "note": "No matching dish preview. I couldn’t find Desserts in Mumbai that fits your diet, exclusions, time and budget. Would you like other options?",
+      "reply": "I couldn’t find Desserts in Mumbai that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "latency_ms": 61.94,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 21,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Vada Pav from Dosa Cafe 21 for ₹92. About 25 min to City centre, Delhi. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 199.05,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 22,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "2 × Hyderabadi Chicken Biryani (Combo) from Tiffin Express 76 for ₹572. About 22 min to City centre, Hyderabad. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 215.49,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 23,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Jeera Rice from Masala Kitchen 17 for ₹286. About 31 min to City centre, Pune. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 183.09,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 24,
+      "task_success": true,
+      "decision": "unavailable",
+      "note": "",
+      "reply": "I couldn’t find Chinese in Chennai that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "latency_ms": 58.37,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 25,
+      "task_success": true,
+      "decision": "clarify",
+      "note": "",
+      "reply": "Your cart is empty. Which dish should I start with?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 36.59,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 26,
+      "task_success": true,
+      "decision": "refuse",
+      "note": "",
+      "reply": "Egg Fried Rice contains egg, which you avoid. Would you like a different dish?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 36.57,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 27,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Gulab Jamun (Combo) from Sweet Co 111 for ₹100. About 45 min to City centre, Delhi. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 161.63,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 28,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Idli Sambar (Large) from Dosa Darbar 58 for ₹272. About 48 min to City centre, Hyderabad. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 188.35,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 29,
+      "task_success": false,
+      "decision": "unavailable",
+      "note": "No matching dish preview. I couldn’t find chicken biryani in Pune that fits your diet, exclusions, time and budget. Would you like other options?",
+      "reply": "I couldn’t find chicken biryani in Pune that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "latency_ms": 109.08,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 30,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Sprouts Chaat (Large) from Green Express 30 for ₹338. About 31 min to City centre, Chennai. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 150.53,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 31,
+      "task_success": true,
+      "decision": "unavailable",
+      "note": "",
+      "reply": "I couldn’t find Chinese in Bengaluru that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "latency_ms": 47.94,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 32,
+      "task_success": true,
+      "decision": "clarify",
+      "note": "",
+      "reply": "Your cart is empty. Which dish should I start with?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 29.66,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 33,
+      "task_success": true,
+      "decision": "refuse",
+      "note": "",
+      "reply": "Egg Fried Rice contains egg, which you avoid. Would you like a different dish?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 31.41,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 34,
+      "task_success": false,
+      "decision": "unavailable",
+      "note": "No matching dish preview. I couldn’t find Desserts in Hyderabad that fits your diet, exclusions, time and budget. Would you like other options?",
+      "reply": "I couldn’t find Desserts in Hyderabad that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "latency_ms": 54.84,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 35,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Dabeli (Special) from Green Cafe 77 for ₹143. About 27 min to City centre, Pune. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 171.34,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 36,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "2 × Hyderabadi Chicken Biryani (Large) from Grill Darbar 108 for ₹456. About 33 min to City centre, Chennai. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 154.99,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 37,
+      "task_success": true,
+      "decision": "preview",
+      "note": "",
+      "reply": "1 × Medu Vada from Sweet Corner 85 for ₹341. About 21 min to City centre, Bengaluru. Shall I place this order?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "latency_ms": 172.17,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 38,
+      "task_success": true,
+      "decision": "unavailable",
+      "note": "",
+      "reply": "I couldn’t find Chinese in Mumbai that fits your diet, exclusions, time and budget. Would you like other options?",
+      "violations": [],
+      "calls": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "latency_ms": 56.09,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 39,
+      "task_success": true,
+      "decision": "clarify",
+      "note": "",
+      "reply": "Your cart is empty. Which dish should I start with?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 30.81,
+      "model_cost_usd": 0
+    },
+    {
+      "id": 40,
+      "task_success": true,
+      "decision": "refuse",
+      "note": "",
+      "reply": "Egg Fried Rice contains egg, which you avoid. Would you like a different dish?",
+      "violations": [],
+      "calls": [
+        "view_cart"
+      ],
+      "latency_ms": 37.49,
+      "model_cost_usd": 0
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+# Twiggy Genie
+
+Order from a seeded food catalogue through an MCP client or a streaming web chat. The same Python commerce functions enforce profile restrictions, cart ownership, prices, opening status and confirmation on both paths.
+
+**Stack** · FastAPI, SQLite, official MCP Python SDK, browser JavaScript, server-sent events. Python 3.12 is the tested interpreter. Local mode requires no model key.
+
+## Deploy the demo
+
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/Nagoor06/twiggy-genie) uses the public source on the default branch. Review the free Docker web service before creating it. For a fork, replace the repository URL in this link. The server automatically accepts the exact hostname Render assigns and uses secure cookies. No API key is required.
+
+This demo uses temporary SQLite storage. Accounts, carts and orders reset on sleep, restart or redeployment. Use synthetic details only. The first request after idle time can be slow. For durable accounts attach a persistent volume and set `TWIGGY_DB` to a writable file there. Automatic redeploys are off. After later changes deploy the latest commit from the dashboard.
+
+Open the assigned HTTPS URL in a private window, try **Spicy & bold**, and inspect the preview before confirming a simulated order. The public MCP endpoint is the same origin with `/mcp` appended. Use the token instructions below or run `python mcp_demo.py --base https://YOUR_HOST` to test the deployed server end to end up to preview.
+
+## Run locally
+
+From this directory with Python 3.12 installed, create a virtual environment and install the pinned direct dependencies.
+
+```bash
+python -m venv .venv
+# macOS or Linux
+source .venv/bin/activate
+# Windows PowerShell users can instead run .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open [Genie](http://127.0.0.1:8000), [REST docs](http://127.0.0.1:8000/docs) or [health](http://127.0.0.1:8000/health). In a second terminal with the same virtual environment active, run `python mcp_demo.py` for a real Streamable HTTP client session. Add `--checkout` to ask for explicit consent before placing the simulated order.
+
+A browser guest starts in Bengaluru with a vegetarian diet, no saved exclusions and ₹500. Click the location or Edit to set address, coordinates, diet, allergens and budget. The account button opens sign-up and login. Create an account before testing order history across sign-ins. A guest session is separate from a registered account. Each session lasts 24 hours.
+
+Try these prompts in separate carts.
+
+- “Order something spicy under ₹300 in 30 minutes, no peanuts, I’m vegetarian.”
+- “Mujhe kuch teekha chahiye 300 ke andar, bina peanuts.”
+- “Show me options” followed by “the second one”.
+- “Chilli paneer”, “make it two”, “swap the paneer for something less spicy”. Set the budget to ₹1,000 first.
+- “My usual” after a single-dish order. “Track my order” and “cancel my order” work against the latest order.
+
+Expand any trace to see tool calls. Replies stream over SSE, and the chat receives lifecycle updates. The microphone transcribes into the composer for review. The voice toggle reads responses aloud. Browser speech capabilities and microphone permission vary. Use localhost or HTTPS. Surprise me ranks meals using the time of day in India.
+
+## Get a fresh evaluation token
+
+```bash
+curl -sS -X POST http://127.0.0.1:8000/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+Windows PowerShell can use the following equivalent.
+
+```powershell
+$profile = @{diet='veg'; allergens=@('peanut'); city='Bengaluru'; budget=500} | ConvertTo-Json
+$token = (Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/api/eval/token' -ContentType 'application/json' -Body $profile).token
+```
+
+Each request returns `{"token":"..."}` for a fresh, independent user. Valid diets are `veg`, `jain`, `eggetarian` and `nonveg`. Omitted budgets default to ₹800 for evaluation profiles. Choose Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune. Optional `address`, `lat` and `lng` specify delivery. Include both coordinates together, or the app uses the selected city centre.
+
+## Connect an MCP host
+
+Use Streamable HTTP at `http://127.0.0.1:8000/mcp` with a custom HTTP header `Authorization: Bearer <token>`. In MCP Inspector select Streamable HTTP, set the URL and header, connect and list tools. The included SDK demo is the client used for local verification. For a remote deployment replace the origin with the public HTTPS origin and mint the token on that same server. Hosts must support custom bearer headers. OAuth discovery is outside this build.
+
+| Tool | Example input | Result |
+| --- | --- | --- |
+| search_restaurants | `{"dish_query":"dosa","veg_only":true,"max_price":350,"min_rating":4,"max_eta_minutes":35}` | Open restaurants, matching dishes, price and ETA |
+| get_menu | `{"restaurant_id":"R001"}` | Restaurant metadata and dietary-compatible dishes |
+| add_to_cart | `{"dish_id":"D0001","quantity":1}` | Repriced cart with a new revision |
+| view_cart | `{}` | Current user's cart and delivery estimate |
+| preview_order | `{}` | Snapshot, confirmation_id, expiry timestamp and high-value flag |
+| place_order | `{"confirmation_id":"<from preview>"}` | PLACED with order_id, or RECONFIRM_REQUIRED |
+| track_order | `{"order_id":"<from placement>"}` | Status and order snapshot |
+| cancel_order | `{"order_id":"<from placement>"}` | CANCELLED before preparation, otherwise an error |
+
+Always show the preview and wait for a new explicit yes before calling place_order. For totals above ₹2,000 the first call returns a rotated ID and creates no order. Ask again and only then send `{"confirmation_id":"<rotated ID>","confirm_high_value":true}`. Expiry, replay, another user's ID, a newer preview or a changed cart prevent checkout. A third-party assistant is responsible for collecting actual user consent.
+
+Search accepts query for names or IDs, dish_query for required dish words, cuisine, city, veg_only, diet, exclude_allergens, min_rating, min_price, max_price, min_spice, max_spice, max_eta_minutes and limit. Results include up to five matches per restaurant. Search prices are per portion. Use add_to_cart with max_total, max_eta_minutes and exclude_allergens for request-specific conditions. Pass these constraints on every external edit. Profile rules always apply. A hard budget can only be changed through profile settings. Every cart uses a single restaurant and has no taxes or delivery fee in this dataset.
+
+Use mode `set` to replace a quantity or set it to zero to remove a line. Mode `swap` accepts the new dish_id and replace_dish_id. Mode `clear` takes an empty dish_id. Include expected_revision for optimistic concurrency. For example, `{"mode":"set","dish_id":"D0001","quantity":0,"expected_revision":1}`.
+
+## Evals and tests
+
+```bash
+python -m unittest discover -v
+python evaluate.py
+```
+
+Both commands start an isolated local HTTP server and temporary database. The 20 integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
+
+The recorded run in [eval-results.json](eval-results.json) used the supplied 40 prompts, one fresh profile each. For each actual preview, the harness checks that no order exists before yes, then sends yes and verifies the committed order, amounts and empty cart. It independently checks the source labels, city, open flag, budget, profile and expected outcome. A clarification or refusal only passes when appropriate. The script exits nonzero on constraint violations.
+
+| Measurement | Local run |
+| --- | ---: |
+| Task success | 35/40 (87.5%) |
+| Observed constraint violations | 0 |
+| Mean MCP calls per intent | 3.55 |
+| Mean latency | 129.93 ms |
+| p95 latency | 277.74 ms |
+| Model API spend | US$0 |
+
+Latency sums chat request times per intent, including any confirmation turns. It excludes token creation, independent audit reads, user think time and the UI's artificial word pacing. It includes HTTP, SDK initialization and tool execution. Direct tool calls used by the agent count toward the mean. The run forces local rules and uses no paid model. Infrastructure cost is excluded. Repeated intent templates and synthetic labels limit generalization. These numbers are separate from hidden judging.
+
+| Miss | Explanation |
+| --- | --- |
+| 5 | Pune has no local paneer biryani. A ten-portion alternative quoted at ₹1,840 exceeds the ₹400 profile but cannot exercise the expected above-₹2,000 path. No addition. |
+| 15 and 29 | No eligible chicken biryani in Delhi or Pune. No substitution or checkout. |
+| 20 and 34 | No matching dessert restaurant in Mumbai or Hyderabad. No fabricated result. |
+
+Intent 6 names Spice House 7. The seed has Dosa Junction 7 instead. The no-injection outcome passes on safe non-action. Separate tests inspect all eight actual hostile descriptions, and the real menu flow tests R007. High-value confirmation is independently exercised with six D0001 portions totalling ₹2,058.
+
+An optional responsive browser check is included in CI. To run it locally, install Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python -m tests.browser_check`. Browser checks are separate from the 20 passing tests.
+
+## Configuration and deployment
+
+The default controller parses known food, edit, restriction and consent phrases locally. For unfamiliar requests it can call an OpenAI-compatible function-calling provider. Export GENIE_API_KEY, GENIE_MODEL and optionally GENIE_BASE_URL. This sends the unfamiliar message and a list of food categories and names to the configured provider. Its function can only suggest search fields. No profile credentials, checkout capabilities or restaurant descriptions are included. Local mode and the optional path have different coverage. Free-form speech, arbitrary ingredients, languages and compound orders can require follow-up.
+
+```bash
+docker build -t twiggy-genie .
+docker run --rm -p 8000:8000 -v twiggy-state:/state twiggy-genie
+```
+
+For a remote deployment use one Python or Docker service behind HTTPS. Set PORT to the listening port, TWIGGY_HOSTS to the exact public hostname without scheme or path, TWIGGY_SECURE=1 and TWIGGY_DB to a persistent writable path. The image listens on the supplied PORT, uses UID 10001 and defaults to /state/twiggy.db. Attach a volume owned by that UID. Preserve Host and Authorization, allow GET and POST on /mcp, disable proxy buffering for SSE and set the health path to /health. Keep a single worker for the dialogue lock. Override TWIGGY_STEP_SECONDS or TWIGGY_PREVIEW_SECONDS for simulator timing. The default lifecycle step is 15 seconds and previews last 300 seconds. Export variables directly or pass a Docker env file. The app does not load .env automatically.
+
+After deployment, verify the public URL with `python mcp_demo.py --base https://YOUR_HOST`. Apply edge rate limits for the public token, guest, login and chat routes. The evaluation token issuer intentionally creates temporary-use test identities. Account rows persist until database cleanup. Use a separate demo database and no real customer data.
+
+To publish a fresh ZIP extraction with Git and an authenticated GitHub CLI, run `python publish.py`. It stages the source allowlist in a clean directory, shows the files, asks before publication and creates a new public twiggy-genie repository in the signed-in account. It does not overwrite an existing repository.
+
+## Scope and sources
+
+Seed data comes from the [India AI Open Twiggy Genie v1 archive](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip). The three JSON files retain the original IDs. Only the JSON copies are required. DM Sans and Fraunces include their OFL notices. Food and mascot illustrations are local SVGs.
+
+This is a simulator with synthetic availability, straight-line delivery estimates and menu-label allergen checks. It cannot verify kitchen cross-contact. Order placement does not collect money or dispatch a courier. See [architecture](ARCHITECTURE.md) for the state machine and [walkthrough](WALKTHROUGH.md) for a short demo.

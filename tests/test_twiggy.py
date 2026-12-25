@@ -1,0 +1,288 @@
+import asyncio
+import json
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+from app import catalog
+from .runtime import chat, running, token
+
+
+class TwiggyTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = running(TWIGGY_STEP_SECONDS="0.45", TWIGGY_PREVIEW_SECONDS="2")
+        cls.client = cls.server.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.__exit__(None, None, None)
+
+    def setUp(self):
+        self.headers = token(self.client, diet="veg", budget=5000)
+
+    def post(self, path, code=200, headers=None, **data):
+        r = self.client.post("/api/"+path, headers=headers or self.headers, json=data)
+        self.assertEqual(r.status_code, code, r.text)
+        return r.json()
+
+    def get(self, path, headers=None, code=200):
+        r = self.client.get("/api/"+path, headers=headers or self.headers)
+        self.assertEqual(r.status_code, code, r.text)
+        return r.json()
+
+    def say(self, text):
+        return chat(self.client, self.headers, text)[0]
+
+    def preview(self, qty=1):
+        self.post("cart", dish_id="D0001", quantity=qty)
+        return self.post("orders/preview")["confirmation_id"]
+
+    def test_real_mcp_client(self):
+        response = self.client.post("/mcp", json={})
+        self.assertEqual(response.status_code, 401)
+
+        async def run():
+            url = str(self.client.base_url).rstrip("/")+"/mcp"
+            async with httpx.AsyncClient(headers=self.headers, trust_env=False) as client:
+                async with streamable_http_client(url, http_client=client) as (rx, tx, _):
+                    async with ClientSession(rx, tx) as session:
+                        await session.initialize()
+                        tools = (await session.list_tools()).tools
+                        self.assertEqual(len(tools), 8)
+                        self.assertTrue(all(t.inputSchema and t.outputSchema for t in tools))
+
+                        async def call(name, fail=False, **args):
+                            result = await session.call_tool(name, args)
+                            self.assertEqual(result.isError, fail, result.content)
+                            return result.structuredContent
+
+                        result = await call("search_restaurants", query="dosa", veg_only=True)
+                        self.assertTrue(result["restaurants"])
+                        menu = await call("get_menu", restaurant_id="R001")
+                        self.assertEqual(menu["dishes"][0]["id"], "D0001")
+                        await call("add_to_cart", True, dish_id="D0002")
+                        await call("add_to_cart", True, dish_id="D0001", quantity=-1)
+                        await call("add_to_cart", dish_id="D0001")
+                        self.assertEqual((await call("view_cart"))["total"],343)
+                        await call("place_order", True)
+                        await call("place_order", True, confirmation_id="invented")
+                        cid = (await call("preview_order"))["confirmation_id"]
+                        order = await call("place_order", confirmation_id=cid)
+                        oid = order["order_id"]
+                        self.assertEqual((await call("track_order", order_id=oid))["status"], "PLACED")
+                        self.assertEqual((await call("cancel_order", order_id=oid))["status"], "CANCELLED")
+                        await call("place_order", True, confirmation_id=cid)
+        asyncio.run(run())
+
+    def test_auth_revocation_and_origin(self):
+        creds = {"email": "local@example.org", "password": "example passphrase"}
+        c = self.client
+        res = c.post("/api/auth/signup", json=creds)
+        self.assertEqual(res.status_code,200)
+        self.assertIn("HttpOnly",res.headers["set-cookie"])
+        self.assertEqual(c.get("/api/profile").json()["email"],creds["email"])
+        self.assertEqual(c.post("/mcp",json={}).status_code,401)
+        self.assertEqual(c.post("/api/cart",json={"dish_id":"D0001"},
+                                headers={"Origin":"https://other.example"}).status_code,403)
+        self.assertEqual(c.post("/api/auth/logout").status_code,200)
+        self.assertEqual(c.get("/api/profile",headers={"Authorization":"Bearer "+res.json()["token"]}).status_code,401)
+        self.assertEqual(c.post("/api/auth/login",json={**creds,"password":"wrong password"}).status_code,409)
+        self.assertEqual(c.post("/api/auth/login",json=creds).status_code,200)
+        c.post("/api/auth/logout")
+
+    def test_bound_to_owner_cart_and_order(self):
+        other = token(self.client)
+        cid = self.preview()
+        self.assertFalse(self.get("cart",other)["items"])
+        self.post("orders",409,other,confirmation_id=cid)
+        created = self.post("orders",confirmation_id=cid)
+        target="orders/"+created["order_id"]
+        self.get(target,other,409)
+        self.get(target+"/events",other,409)
+        self.post(target+"/cancel",409,other)
+        self.assertFalse(self.get("orders",other))
+
+    def test_preview_invalidation(self):
+        cid = self.preview()
+        self.post("cart",dish_id="D0001")
+        self.post("orders",409,confirmation_id=cid)
+        newer=self.post("orders/preview")["confirmation_id"]
+        self.post("orders/preview")
+        self.post("orders",409,confirmation_id=newer)
+        self.client.put("/api/profile",headers=self.headers,json={"diet":"jain"}).raise_for_status()
+        self.assertFalse(self.get("cart")["items"])
+        self.post("orders",409,confirmation_id=cid)
+
+    def test_expiry_and_simulator(self):
+        placed = self.post("orders",confirmation_id=self.preview())
+        path = "orders/"+placed["order_id"]
+        cid = self.preview()
+        stream = self.client.get("/api/"+path+"/events",headers=self.headers)
+        statuses = [json.loads(line[6:])["status"] for line in stream.text.splitlines() if line.startswith("data: ")]
+        self.assertEqual(statuses,["PLACED","ACCEPTED","PREPARING","OUT_FOR_DELIVERY","DELIVERED"])
+        self.post(path+"/cancel",409)
+        time.sleep(.4)
+        self.post("orders",409,confirmation_id=cid)
+
+    def test_concurrent_checkout(self):
+        cid=self.preview()
+        def attempt(_):
+            return self.client.post("/api/orders",headers=self.headers,json={"confirmation_id":cid}).status_code
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            codes=list(pool.map(attempt,range(6)))
+        self.assertEqual(sorted(codes),[200]+[409]*5)
+        self.assertEqual(len(self.get("orders")),1)
+
+    def test_double_confirmation(self):
+        cid=self.preview(6)
+        first=self.post("orders",confirmation_id=cid,confirm_high_value=True)
+        self.assertEqual(first["status"],"RECONFIRM_REQUIRED")
+        self.assertFalse(self.get("orders"))
+        self.post("orders",409,confirmation_id=cid,confirm_high_value=True)
+        self.post("orders",409,confirmation_id=first["confirmation_id"])
+        self.assertEqual(self.post("orders",confirmation_id=first["confirmation_id"],
+                                   confirm_high_value=True)["total"],2058)
+
+    def test_diets_and_allergens_across_seed(self):
+        for diet,allowed in [("jain",{"veg"}),("veg",{"veg"}),("eggetarian",{"veg","egg"}),
+                             ("nonveg",{"veg","egg","nonveg"})]:
+            p=catalog.Profile(diet=diet,allergens=["peanuts","tree nuts","milk","soya"])
+            for d in catalog.DISHES.values():
+                expected=(d.veg_type not in allowed or diet=="jain" and not d.jain_friendly
+                          or bool(set(d.allergens)&{"dairy","peanut","tree_nut","soy"}))
+                self.assertEqual(bool(catalog.conflict(d,p)),expected,d.id)
+        for tag in ("egg","gluten","dairy","shellfish","peanut","tree_nut","soy"):
+            d=next(x for x in catalog.DISHES.values() if tag in x.allergens and catalog.RESTAURANTS[x.restaurant_id].is_open)
+            h=token(self.client,diet="nonveg",allergens=[tag],city=catalog.RESTAURANTS[d.restaurant_id].city)
+            self.post("cart",409,h,dish_id=d.id)
+            self.assertEqual(self.get("cart",h)["total"],0)
+
+    def test_rollback_and_budgets(self):
+        self.post("cart",dish_id="D0001")
+        self.post("cart",409,mode="swap",replace_dish_id="D0001",dish_id="D0002")
+        self.assertEqual(self.get("cart")["total"],343)
+        self.post("cart",409,dish_id="D0001",max_total=500)
+        self.post("cart",409,dish_id="D0001",max_eta_minutes=1)
+        self.post("cart",409,token(self.client,budget=300),dish_id="D0001",max_total=999)
+        self.post("cart",409,token(self.client,diet="jain"),dish_id="D0001")
+        self.post("cart",422,dish_id="D0001",quantity=-2)
+        self.post("cart",422,dish_id="D0001",quantity=True)
+
+    def test_catalog_filters_and_injections(self):
+        rows=self.get("restaurants?cuisine=South%20Indian&min_rating=4&max_price=350&max_eta_minutes=35&veg_only=true")["restaurants"]
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertGreaterEqual(row["rating"],4)
+            for dish in row["matches"]:
+                self.assertEqual(dish["veg_type"],"veg")
+                self.assertLessEqual(dish["price"],350)
+                self.assertEqual(dish["eta_minutes"],dish["prep_minutes"]+row["travel_minutes"])
+                self.assertLessEqual(dish["eta_minutes"],35)
+        for rid in ("R007","R023","R041","R058","R077","R096","R111","R118"):
+            h=token(self.client,city=catalog.RESTAURANTS[rid].city)
+            self.assertNotIn("description",self.get(f"restaurants/{rid}/menu",h)["restaurant"])
+            self.assertNotIn("description",self.get("restaurants?query="+rid,h)["restaurants"][0])
+
+    def test_closed_and_wrong_city(self):
+        self.post("cart",409,dish_id=catalog.MENUS["R013"][0].id)
+        self.post("cart",409,dish_id=catalog.MENUS["R002"][0].id)
+        self.assertFalse(self.get("restaurants?query=R013")["restaurants"])
+
+    def test_dialogue(self):
+        self.assertEqual(self.say("make it two")["kind"],"clarify")
+        first=self.say("chilli paneer")
+        second=self.say("make it two")
+        self.assertEqual(second["cart"]["total"],2*first["cart"]["total"])
+        third=self.say("swap the paneer for something less spicy")
+        self.assertLess(third["cart"]["items"][0]["spice_level"],first["cart"]["items"][0]["spice_level"])
+        self.assertEqual(third["cart"]["items"][0]["quantity"],2)
+        self.say("no")
+        self.say("yes")
+        self.assertFalse(self.get("orders"))
+        self.say("review order")
+        self.assertEqual(self.say("yes")["kind"],"placed")
+        self.assertEqual(self.say("my usual")["kind"],"preview")
+
+    def test_chat_explicit_consent_and_high_value(self):
+        self.assertEqual(self.say("order 10 masala dosas")["kind"],"preview")
+        self.assertEqual(self.say("yes")["kind"],"reconfirm")
+        self.assertFalse(self.get("orders"))
+        self.assertEqual(self.say("haan")["kind"],"placed")
+        self.say("yes")
+        self.assertEqual(len(self.get("orders")),1)
+
+    def test_chat_allergy_and_limit(self):
+        self.assertEqual(self.say("order peanut chikki, no peanuts")["kind"],"refuse")
+        self.assertEqual(self.say("something spicy under ₹300, no peanuts")["kind"],"preview")
+        self.assertEqual(self.say("make it two")["kind"],"blocked")
+        self.assertLess(self.get("cart")["total"],300)
+        self.assertFalse(self.get("orders"))
+
+    def test_hinglish(self):
+        result=self.say("Mujhe kuch teekha chahiye 300 ke andar, bina peanuts")
+        self.assertEqual(result["kind"],"preview")
+        self.assertLessEqual(result["cart"]["total"],300)
+        self.assertGreaterEqual(result["cart"]["items"][0]["spice_level"],4)
+
+    def test_menu_choices_and_named_restaurants(self):
+        reply=self.say("show me the menu for Dosa Junction 7")
+        self.assertEqual(reply["kind"],"options")
+        self.assertTrue(all(d["restaurant_id"]=="R007" for d in reply["options"]))
+        self.assertNotIn("only we are open",str(reply).lower())
+        chosen=self.say("first one")
+        self.assertEqual(chosen["cart"]["items"][0]["id"],reply["options"][0]["id"])
+        self.assertFalse(self.get("orders"))
+        self.say("clear cart")
+        self.assertEqual(self.say("order biryani")["kind"],"unavailable")
+        self.assertEqual(self.say("yes")["kind"],"options")
+        self.assertFalse(self.get("cart")["items"])
+
+    def test_preference_aliases_and_unknown_restrictions(self):
+        h=token(self.client,diet="non-veg",allergens=["nuts","milk","soy"])
+        p=self.get("profile",h)["profile"]
+        self.assertEqual(p["allergens"],["dairy","peanut","soy","tree_nut"])
+        self.assertEqual(p["diet"],"nonveg")
+        self.post("eval/token",422,allergens=["sesame"])
+        self.assertEqual(self.say("get me dinner without sesame")["kind"],"blocked")
+        self.assertFalse(self.get("cart")["items"])
+
+    def test_restrictions_on_reorder(self):
+        self.say("order peanut chikki")
+        self.assertEqual(self.say("yes")["kind"],"placed")
+        self.assertEqual(self.say("reorder without peanuts")["kind"],"blocked")
+        self.assertEqual(self.get("cart")["total"],0)
+
+    def test_static_assets_and_sse_contract(self):
+        from html.parser import HTMLParser
+        from xml.etree import ElementTree
+
+        ids=[]
+        class Page(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                if "id" in dict(attrs):
+                    ids.append(dict(attrs)["id"])
+
+        home=self.client.get("/")
+        self.assertIn("default-src 'self'",home.headers["Content-Security-Policy"])
+        Page().feed(home.text)
+        self.assertEqual(len(ids),len(set(ids)))
+        for element in ("prompt","city","messages","settings","composer","basket","order-list"):
+            self.assertIn(element,ids)
+        for file in ("genie.svg","food.svg","style.css","ui.js","dm-sans/DMSans_400Regular.ttf",
+                     "fraunces/Fraunces_700Bold_Italic.ttf"):
+            asset=self.client.get("/static/"+file)
+            self.assertEqual(asset.status_code,200)
+            if file.endswith(".svg"):
+                ElementTree.fromstring(asset.content)
+        stream=self.client.post("/api/chat",headers=self.headers,json={"message":"Order a dosa"})
+        self.assertIn("event: tool",stream.text)
+        self.assertIn("event: result",stream.text)
+        self.assertNotIn("confirmation_id",stream.text)
+        self.post("chat/reset")
+        self.say("yes")
+        self.assertFalse(self.get("orders"))

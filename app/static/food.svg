@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<defs>
+<g id="gleam" fill="#fffdf2"><path d="M0-9Q1-1 8 0 1 1 0 9-1 1-8 0-1-1 0-9"/></g>
+<g id="leaf"><path fill="#71ae46" d="M0 0C-14-4-16-16-7-20Q-6-32 5-27C17-28 20-13 10-9Q11 1 0 0Z"/><path d="M2 1 1-17M2-8 8-15M1-11-5-15" fill="none" stroke-width="1.6"/></g>
+<g id="chili"><path fill="#f54c27" d="M0 0C4-19 29-10 23 5 14 22-8 27-24 21Q-1 17 0 0Z"/><path d="M4-6q8-5 7-12 5-1 6 9 6 2 6 9l-9-3-4 5-1-6Z" fill="#539748"/><path d="M4 3q-1 6-6 10" stroke="#ffab78" stroke-width="3"/></g>
+</defs>
+<symbol id="spicy" viewBox="0 0 140 105">
+<ellipse cx="69" cy="94" rx="40" ry="5" fill="#f3bba5"/>
+<g stroke="#582c20" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="m83 51 27-45 4 2-25 47m1 3 34-47 4 3-33 47" fill="#f9ba60"/>
+<path fill="#fff9db" d="M26 56q5-17 19-15 4-12 18-7 7-9 17 0 14-1 18 11 11-3 15 11Z"/>
+<path d="M32 54q12-21 25-3m-13-1q7-18 19-8m-9 13q9-23 27-12m-18 11q12-15 22 1m-10-6q19-18 25 5m-8 1q9-10 15 0" fill="none" stroke="#ba6625" stroke-width="2.8"/>
+<use href="#chili" transform="translate(63 31) rotate(24) scale(.79)"/>
+<path fill="#ef552f" d="M23 55h94Q110 83 84 88l-3 5H58l-3-5Q30 81 23 55Z"/>
+<rect x="21" y="53" width="98" height="7" rx="3.5" fill="#fff5dd"/>
+<path d="M36 66q6 9 19 14" fill="none" stroke="#ffb657" stroke-width="4"/>
+<path d="M45 26q-8-7 1-15M57 21q-5-8 1-13" fill="none" stroke="#e86a3e"/>
+<use href="#gleam" x="23" y="32" stroke="none"/></g></symbol>
+<symbol id="light" viewBox="0 0 140 105">
+<ellipse cx="69" cy="94" rx="40" ry="5" fill="#c1d7a5"/>
+<g stroke="#343c22" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+<use href="#leaf" transform="translate(48 53) rotate(-48) scale(1.2)"/>
+<use href="#leaf" transform="translate(67 49) rotate(-13) scale(1.3)"/>
+<use href="#leaf" transform="translate(87 51) rotate(32) scale(1.2)"/>
+<use href="#leaf" transform="translate(97 59) rotate(75)"/>
+<path d="M34 53a17 17 0 1 1 31 1" fill="#fa6943"/><path d="m41 31 9 3 6-6-1 8 8 1-10 4Z" fill="#578f34"/>
+<path d="M53 60Q56 39 72 37q18-1 19 23Z" fill="#ffce43"/><path d="M61 53q13-19 22 0" fill="#fff5ba"/>
+<path d="M76 58q8-28 27-20 14 10 3 20Z" fill="#87bf51"/>
+<path d="M85 53q8-15 16-9 4 3 1 9" fill="#daef8b"/>
+<path d="M22 56h96Q107 93 70 93T22 56Z" fill="#fffbec"/>
+<path d="M31 73q36 12 78 0M27 65q43 13 86 0" stroke="#5d9d4d" fill="none" stroke-width="3"/>
+<rect x="20" y="53" width="100" height="7" rx="3.5" fill="#fcfff2"/>
+<use href="#gleam" x="26" y="22" stroke="none"/><use href="#gleam" x="115" y="21" stroke="none"/></g></symbol>
+<symbol id="sweet" viewBox="0 0 140 105">
+<ellipse cx="69" cy="94" rx="40" ry="5" fill="#e9bfc7"/>
+<g stroke="#582c20" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="70" cy="80" rx="48" ry="13" fill="#fff5f4"/>
+<path d="M38 48h64v29q-31 14-64 0Z" fill="#ffe29e"/>
+<path d="M38 58q33 12 64 0v9q-32 13-64 0Z" fill="#eb6470"/>
+<path d="M35 46Q37 34 70 34t35 13v12q-5 11-12-1c-8 0-6 12-13 11s-5-10-10-10c-9 0-8 15-15 13s-3-15-11-14q-10 8-9-12Z" fill="#ffafbd"/>
+<path d="M44 46q-5-10 9-14-3-13 13-12 2-5 2-10 19 4 18 19 14 1 11 16-25 10-53 1Z" fill="#fff8e6"/>
+<path d="M52 32q13 2 23-6M56 42q18 2 30-13m1 3q4-18 17-19" fill="none"/>
+<circle cx="88" cy="31" r="10" fill="#f24a4a"/><circle cx="85" cy="28" r="2" fill="white" stroke="none"/>
+<use href="#gleam" x="27" y="29" stroke="none"/><use href="#gleam" x="117" y="50" stroke="none"/></g></symbol>
+<symbol id="surprise" viewBox="0 0 140 105">
+<ellipse cx="69" cy="94" rx="40" ry="5" fill="#cfc2ee"/>
+<g stroke="#42314d" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M35 68Q35 28 75 28q38 0 38 40Z" fill="#a694e7" transform="rotate(-12 74 70) translate(1 -5)"/>
+<ellipse cx="65" cy="24" rx="7" ry="5" fill="#ffbc3a" transform="rotate(-12 74 70) translate(10 -5)"/>
+<path d="M40 57q4-16 17-21" stroke="#e6d9ff" stroke-width="5" fill="none"/>
+<path d="M26 74h90l-12 12q-32 9-66 0Z" fill="#ffe2a1"/>
+<path d="M24 72q39 5 94 0v7q-48 6-94 0Z" fill="#fff5db"/>
+<path d="M64 42c1-12 22-13 22 0 0 8-10 7-10 13" fill="none" stroke="#fffbea" stroke-width="6"/>
+<circle cx="76" cy="63" r="3.3" fill="#fffbea" stroke="none"/>
+<path d="M26 17q2 11 11 12-10 2-11 13-1-11-11-13 9-1 11-12m79-7q2 9 10 10-9 1-10 10-2-9-10-10 8-1 10-10" fill="#ffd44f" stroke-width="1.7"/>
+<use href="#gleam" x="21" y="55" stroke="none"/><use href="#gleam" x="121" y="42" stroke="none"/></g></symbol>
+</svg>

@@ -1,0 +1,327 @@
+"use strict";
+const $ = selector => document.querySelector(selector);
+const paths = {
+  sparkles: "M9 5Q10 14 18 14Q10 15 9 23Q8 15 1 14Q8 14 9 5ZM18 1Q18 6 23 6Q18 7 18 12Q17 7 13 6Q17 6 18 1Z",
+  pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  down:"m6 9 6 6 6-6", up:"M12 20V4m-7 7 7-7 7 7", arrow:"M5 19 19 5M6 5h13v13",
+  plusbox:"M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM12 8v8M8 12h8",
+  clock:"M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l4 2",
+  user:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21c0-9 16-9 16 0",
+  bag:"M5 7h14l2 13q0 2-2 2H5q-2 0-2-2ZM8 10V6a4 4 0 0 1 8 0v4",
+  mic:"M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3",
+  shield:"M12 2Q8 5 4 5v7q0 6 8 10 8-4 8-10V5q-4 0-8-3Zm-4 10 3 3 5-6",
+  sound:"M4 9h4l5-5v16l-5-5H4ZM17 9q3 3 0 6m3-9q5 6 0 12",
+  edit:"m4 15 12-12q1-1 2 0l3 3q1 1 0 2L9 20l-6 1Zm10-10 5 5",
+  leaf:"M20 3Q18 5 11 5a8 8 0 1 0 8 11q3-5 1-13ZM3 22q5-7 12-12",
+  filter:"M3 6h8m4 0h6M3 18h3m4 0h11M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM10 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z",
+  wallet:"M19 8V4q0-2-2-1L5 6Q3 6 3 9v10q0 2 2 2h14q2 0 2-2V9q0-1-2-1H4m17 4h-6v5h6",
+  x:"M6 6l12 12M18 6 6 18"
+};
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const path = document.createElementNS(svg.namespaceURI,"path");
+  path.setAttribute("d",paths[name]);
+  for (const [key, value] of Object.entries({viewBox:"0 0 24 24", class:"icon", "aria-hidden":"true",
+    stroke:"currentColor", "stroke-width":1.85, "stroke-linecap":"round", "stroke-linejoin":"round",
+    fill:name==="sparkles"?"currentColor":"none"})) svg.setAttribute(key,value);
+  svg.append(path);
+  return svg;
+}
+document.querySelectorAll("[data-icon]").forEach(el=>el.replaceWith(icon(el.dataset.icon)));
+function node(tag, text, css) {
+  const el=document.createElement(tag);
+  if (text!==undefined) el.textContent=text;
+  if (css) el.className=css;
+  return el;
+}
+function button(text, click, css) {
+  const el=node("button",text,css);
+  el.type="button";
+  el.onclick=()=>Promise.resolve().then(click).catch(notify);
+  return el;
+}
+function row(left,right,css=""){
+  const el=node("div",undefined,"row "+css);
+  el.append(node("span",left),node("b",right));
+  return el;
+}
+let data, cart, busy=false, speak=false, timer;
+const watchers=new Map();
+const money=value=>"₹"+value.toLocaleString("en-IN");
+const pretty=s=>s[0].toUpperCase()+s.slice(1).toLowerCase().replaceAll("_"," ");
+const modal=el=>{ document.querySelector("dialog[open]")?.close(); el.showModal(); };
+document.querySelectorAll("dialog").forEach(el=>{
+  const close=button("",()=>el.close(),"close");
+  close.append(icon("x"));
+  close.ariaLabel="Close";
+  el.prepend(close);
+});
+function notify(err) {
+  const toast=$("#toast");
+  (document.querySelector("dialog[open]")||document.body).append(toast);
+  toast.textContent=err.message||String(err);
+  toast.hidden=false;
+  clearTimeout(timer);
+  timer=setTimeout(()=>toast.hidden=true,5000);
+}
+async function api(path, body, method) {
+  const res=await fetch("/api/"+path,{method:method||(body?"POST":"GET"),
+    headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
+  const payload=await res.json();
+  if (!res.ok) throw Object.assign(new Error(payload.detail||"Please try again."),{status:res.status});
+  return payload;
+}
+function profile() {
+  const p=data.profile;
+  $("#city").textContent=p.city;
+  $("#diet").textContent={veg:"Vegetarian",nonveg:"Non-vegetarian",jain:"Jain",eggetarian:"Eggetarian"}[p.diet];
+  $("#allergies").textContent=p.allergens.map(pretty).join(", ")||"None set";
+  $("#budget").textContent=money(p.budget);
+  $("#connected").textContent="Connected to Twiggy MCP";
+}
+function controls(d){
+  const step=node("div",undefined,"step");
+  const change=async by=>{
+    if(busy)return;
+    await api("cart",{mode:"set",dish_id:d.id,quantity:d.quantity+by,expected_revision:cart.revision});
+    disableActions();
+    await refresh();
+  };
+  const less=button("−",()=>change(-1)), more=button("+",()=>change(1));
+  less.ariaLabel="Decrease "+d.name;
+  more.ariaLabel="Increase "+d.name;
+  step.append(less,node("b",d.quantity),more);
+  return step;
+}
+function renderCart(c) {
+  cart=c;
+  const count=c.items.reduce((n,d)=>n+d.quantity,0);
+  $("#count").textContent=count;
+  $("#total-items").textContent=count+" item"+(count===1?"":"s");
+  $("#empty").hidden=count>0;
+  const box=$("#basket");
+  box.hidden=!count;
+  box.replaceChildren();
+  if (!count)return;
+  box.append(node("h3",c.restaurant.name),node("p",c.eta_minutes+" min · "+c.city));
+  c.items.forEach(d=>{
+    const line=node("div",undefined,"line");
+    line.append(node("b",d.name),node("small",money(d.price)+" each · Spice "+d.spice_level+"/5"));
+    const flex=node("div",undefined,"row");
+    flex.append(controls(d),node("b",money(d.subtotal)));
+    line.append(flex);
+    box.append(line);
+  });
+  box.append(row("Total",money(c.total),"sum"),node("p","Deliver to "+c.address),
+    button("Review order",()=>send("Preview order"),"primary"),
+    button("Clear cart",()=>send("Clear cart"),"secondary"));
+}
+async function refresh(){renderCart(await api("cart"));}
+async function boot(){
+  try {data=await api("profile");}
+  catch(err){
+    if(err.status!==401)throw err;
+    await api("auth/guest",{});
+    data=await api("profile");
+  }
+  profile();
+  await refresh();
+  for(const order of await api("orders")){
+    if(!["CANCELLED","DELIVERED"].includes(order.status))watch(order);
+  }
+}
+$("#mobile-cart").onclick=()=>$("#side").classList.toggle("open");
+$("#close-cart").onclick=()=>$("#side").classList.remove("open");
+document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>{
+  const form=$("#settings"), p=data.profile;
+  form.elements.city.replaceChildren(...data.cities.map(city=>new Option(city,city)));
+  for (const key of ["city","address","budget","lat","lng","diet"])form.elements[key].value=p[key]??"";
+  form.elements.city.onchange=()=>{
+    form.elements.lat.value=form.elements.lng.value="";
+    form.elements.address.value="City centre";
+  };
+  $("#checks").replaceChildren(...data.known_allergens.map(a=>{
+    const label=node("label"), input=node("input");
+    input.type="checkbox"; input.name="allergens"; input.value=a;
+    input.checked=p.allergens.includes(a);
+    label.append(input,pretty(a));
+    return label;
+  }));
+  modal($("#profile"));
+});
+$("#settings").onsubmit=async e=>{
+  e.preventDefault();
+  const f=new FormData(e.target);
+  const body=Object.fromEntries(f);
+  body.allergens=f.getAll("allergens");
+  for(const k of ["budget","lat","lng"])body[k]=body[k]===""?null:Number(body[k]);
+  try {
+    data=await api("profile",body,"PUT");
+    $("#profile").close();
+    profile(); disableActions(); await refresh();
+    notify("Preferences saved");
+  } catch(err){notify(err);}
+};
+$("#account").onclick=()=>{
+  $("#identity").textContent=data.email||"You’re ordering as a guest. Sign in to load your saved profile, or create an account to save these preferences. Guest orders stay separate.";
+  $("#auth").hidden=!!data.email; $("#logout").hidden=!data.email;
+  modal($("#login"));
+};
+$("#auth").onsubmit=async e=>{
+  e.preventDefault();
+  const body=Object.fromEntries(new FormData(e.target)), action=e.submitter.value;
+  if(action==="signup")body.profile=data.profile;
+  try{await api("auth/"+action,body);location.reload();}catch(err){notify(err);}
+};
+$("#logout").onclick=async()=>{await api("auth/logout",{});location.reload();};
+$("#history").onclick=async()=>{
+  const box=$("#order-list");
+  box.replaceChildren();
+  try{
+    const history=await api("orders");
+    if(!history.length)box.append(node("p","Your placed orders will appear here."));
+    for(const order of history){
+      const line=node("div",undefined,"order");
+      line.append(row(order.restaurant.name,money(order.total)),node("p",order.order_id+" · "+pretty(order.status)),
+        node("p",order.items.map(d=>d.quantity+" × "+d.name).join(", ")));
+      if(["PLACED","ACCEPTED"].includes(order.status)){
+        line.append(button("Cancel order",()=>{$("#orders").close();send("Cancel order "+order.order_id);},"secondary"));
+      }
+      box.append(line);
+    }
+    modal($("#orders"));
+  }catch(err){notify(err);}
+};
+function scrollEnd(){$("#timeline").scrollTop=$("#timeline").scrollHeight;}
+function watch(order) {
+  if(watchers.has(order.order_id))return;
+  $("#welcome").hidden=true;
+  const badge=node("div","Tracking "+order.order_id+"…","live");
+  $("#messages").append(badge);
+  const s=new EventSource("/api/orders/"+order.order_id+"/events");
+  watchers.set(order.order_id,s);
+  s.addEventListener("status",event=>{
+    const update=JSON.parse(event.data);
+    badge.textContent=update.order_id+"  ·  "+pretty(update.status)+"  ·  "+update.restaurant.name;
+    if(["DELIVERED","CANCELLED"].includes(update.status)){
+      s.close();watchers.delete(update.order_id);
+    }
+    scrollEnd();
+  });
+}
+function disableActions(){
+  document.querySelectorAll(".actions button,.option").forEach(el=>el.disabled=true);
+}
+function finish(answer, data) {
+  const actions=node("div",undefined,"actions");
+  const offer=(text,prompt=text)=>actions.append(button(text,()=>send(prompt)));
+  if(["preview","reconfirm"].includes(data.kind)){
+    offer(data.kind==="preview"?"Yes, place order":"Yes, confirm total","Yes");
+    offer("Not now","No");
+  } else if(data.kind==="blocked"&&cart.items.length)offer("Review order","Preview order");
+  else if(["refuse","unavailable","clarify"].includes(data.kind))offer("Show options","Show me options");
+  if(data.options)for(const dish of data.options){
+    const option=button("",()=>send("Add "+dish.id),"option");
+    const detail=node("span",dish.name);
+    detail.append(node("small",dish.restaurant+" · "+dish.eta_minutes+" min · ★ "+dish.rating));
+    option.append(detail,node("b",money(dish.price)+" +"));
+    answer.append(option);
+  }
+  if(actions.childElementCount)answer.append(actions);
+  if(data.kind==="placed")watch(data.order);
+  if(speak&&window.speechSynthesis){
+    speechSynthesis.cancel();
+    const speech=new SpeechSynthesisUtterance(data.text.replaceAll("₹","rupees "));
+    speech.lang="en-IN";speechSynthesis.speak(speech);
+  }
+}
+async function send(raw){
+  const message=raw.trim();
+  if(!message||busy)return;
+  busy=true; $("#send").disabled=true;
+  $("#side").classList.remove("open");
+  $("#welcome").hidden=true;
+  disableActions();
+  const input=$("#prompt");
+  input.value="";input.rows=1;
+  const messages=$("#messages"), reply=node("div",undefined,"reply"), img=node("img");
+  img.src="/static/genie.svg";img.alt="";
+  const answer=node("div",undefined,"answer"), trace=node("details",undefined,"trace");
+  const title=node("summary","Checking…"), output=node("p","");
+  trace.append(title);
+  answer.append(node("b","Genie"),trace,output);
+  reply.append(img,answer);
+  messages.append(node("div",message,"bubble"),reply);scrollEnd();
+  try{
+    const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({message})});
+    if(!response.ok)throw new Error((await response.json()).detail);
+    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer="", calls=0, step, finished=false;
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      buffer+=value;
+      const chunks=buffer.split("\n\n");buffer=chunks.pop();
+      for(const event of chunks){
+        const [header, content]=event.split("\n"), type=header.slice(7), payload=JSON.parse(content.slice(6));
+        if(type==="tool"){
+          calls++;title.textContent=payload.name.replaceAll("_"," ")+"…";
+          step=node("div",payload.name);
+          if(Object.keys(payload.args).length)step.append(node("small",JSON.stringify(payload.args)));
+          trace.append(step);
+        }else if(type==="result"){
+          step.append(node("small",payload.summary));
+          title.textContent=calls+" tool call"+(calls===1?"":"s");
+        }else if(type==="delta"){
+          trace.hidden=!calls;
+          output.textContent+=payload.text;
+        }else if(type==="done"){
+          finished=true;output.textContent=payload.text;finish(answer,payload);
+        }else if(type==="error")throw new Error(payload.detail);
+        scrollEnd();
+      }
+    }
+    if(!finished)throw new Error("Stream ended early. Check your orders before retrying.");
+  }catch(err){output.textContent=err.message;trace.hidden=true;}
+  finally{busy=false;$("#send").disabled=false;await refresh().catch(notify);scrollEnd();}
+}
+$("#composer").onsubmit=e=>{e.preventDefault();send($("#prompt").value);};
+$("#prompt").onkeydown=e=>{
+  if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#composer").requestSubmit();}
+};
+$("#prompt").oninput=e=>{
+  e.target.rows=1;
+  e.target.rows=Math.min(5,Math.ceil((e.target.scrollHeight-8)/24));
+};
+document.querySelectorAll("[data-send]").forEach(el=>el.onclick=()=>send(el.dataset.send));
+$("#new").onclick=async()=>{
+  if(busy)return;
+  try{
+    await api("chat/reset",{});
+    $("#messages").replaceChildren();$("#welcome").hidden=false;
+    for(const watcher of watchers.values())watcher.close();
+    watchers.clear();
+    $("#prompt").focus();
+  }catch(err){notify(err);}
+};
+$("#audio").onclick=()=>{
+  if(!window.speechSynthesis)return notify("Spoken replies aren’t supported in this browser.");
+  speak=!speak;
+  if(!speak)speechSynthesis.cancel();
+  $("#audio span").textContent=speak?"Voice on":"Voice off";
+  $("#audio").setAttribute("aria-pressed",String(speak));
+};
+$("#mic").onclick=()=>{
+  const Recognizer=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!Recognizer)return notify("Speech input is unavailable here. Try a supported browser over HTTPS.");
+  const recog=new Recognizer();
+  recog.lang="en-IN";
+  recog.onstart=()=>$("#mic").classList.add("listening");
+  recog.onend=()=>$("#mic").classList.remove("listening");
+  recog.onresult=e=>{$("#prompt").value=e.results[0][0].transcript;$("#prompt").focus();};
+  recog.onerror=()=>notify("Couldn’t hear you. Check microphone permissions or type your request.");
+  recog.start();
+};
+window.addEventListener("focus",()=>{if(data&&!busy)refresh().catch(notify);});
+boot().catch(notify);

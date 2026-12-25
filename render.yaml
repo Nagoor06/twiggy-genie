@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: twiggy-genie-nagoor06
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: TWIGGY_SECURE
+        value: "1"
+      - key: TWIGGY_DB
+        value: /tmp/twiggy-demo.db

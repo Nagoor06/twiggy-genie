@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffcf7">
+  <title>Twiggy Genie · What's cooking?</title>
+  <link rel="icon" href="/static/genie.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/ui.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark"><i data-icon="sparkles"></i></span>Twiggy<span>Genie</span></div>
+  <button id="location" class="plain" data-edit><i data-icon="pin"></i><span id="city">Bengaluru</span><i data-icon="down"></i></button>
+  <nav>
+    <button class="plain" id="new" title="Start a fresh chat"><i data-icon="plusbox"></i><span>New chat</span></button>
+    <button class="plain" id="history" title="Order history"><i data-icon="clock"></i><span>Orders</span></button>
+    <button class="plain" id="mobile-cart" aria-label="Your cart"><i data-icon="bag"></i><b id="count">0</b></button>
+    <button id="account" aria-label="Account and sign in" title="Account and sign in"><i data-icon="user"></i></button>
+  </nav>
+</header>
+<main>
+  <section class="chat" aria-label="Chat with Genie">
+    <div id="timeline">
+      <div id="welcome">
+        <img src="/static/genie.svg" width="196" height="136" alt="Genie, a smiling little chef">
+        <h1>What are you <em>craving?</em></h1>
+        <p>Tell me what sounds good. I’ll find a match and build your cart.</p>
+        <div class="ideas">
+          <button data-send="Something spicy under ₹300"><i data-icon="arrow"></i><svg><use href="/static/food.svg#spicy"/></svg>Spicy &amp; bold</button>
+          <button data-send="A light, mild meal"><i data-icon="arrow"></i><svg><use href="/static/food.svg#light"/></svg>Light bites</button>
+          <button data-send="Find me a dessert under ₹200"><i data-icon="arrow"></i><svg><use href="/static/food.svg#sweet"/></svg>Sweet treats</button>
+          <button data-send="Surprise me with a meal for this time of day"><i data-icon="arrow"></i><svg><use href="/static/food.svg#surprise"/></svg>Surprise me</button>
+        </div>
+      </div>
+      <section id="messages" aria-live="polite" aria-label="Conversation"></section>
+    </div>
+    <div class="dock">
+      <form id="composer">
+        <textarea id="prompt" rows="1" maxlength="1000" aria-label="Message Genie" placeholder="Ask Genie for a dish, cuisine, or budget…"></textarea>
+        <button type="button" class="plain" id="mic" aria-label="Voice input" title="Voice input"><i data-icon="mic"></i></button>
+        <button id="send" aria-label="Send message"><i data-icon="up"></i></button>
+      </form>
+      <div class="under">
+        <span><i data-icon="shield"></i>You confirm before anything is ordered</span>
+        <button id="audio" class="plain" aria-label="Toggle spoken replies"><i data-icon="sound"></i><span>Voice off</span></button>
+      </div>
+    </div>
+  </section>
+  <aside id="side">
+    <div class="aside-title"><h2><i data-icon="bag"></i>Your cart</h2><span id="total-items">0 items</span><button class="plain" id="close-cart" aria-label="Close cart"><i data-icon="x"></i></button></div>
+    <div id="empty">
+      <svg viewBox="0 0 164 133" width="146" aria-hidden="true">
+        <ellipse cx="82" cy="116" rx="49" ry="6" fill="#f6ede3"/>
+        <g stroke="#bd734f" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M49 49h68l6 55-9 9H46l-6-12Z" fill="#ffd9b3"/>
+          <path d="M49 49h68l-4 64H46Z" fill="#fff0d8"/>
+          <path d="M63 60V45q0-22 18-22t18 22v15" fill="none"/>
+          <path d="M77 86q4 5 9 0" fill="none"/>
+          <path d="M68 79v4m27-4v4" stroke-width="4"/>
+          <path d="m26 63-10-4m14-5-5-10m106 30 9-7m-8 15 13-1" fill="none" stroke="#e7a67b"/>
+          <path d="M126 18q1 11 10 12-9 1-10 12-2-11-11-12 9-1 11-12" fill="#ffd593" stroke-width="1.6"/>
+        </g>
+      </svg>
+      <h3>Your cart is empty</h3>
+      <p>Tell Genie what you’re craving<br>to add your first dish.</p>
+    </div>
+    <div id="basket" hidden></div>
+    <div id="prefs">
+      <div class="row"><h3>Your preferences</h3><button class="plain" data-edit><i data-icon="edit"></i>Edit</button></div>
+      <div class="row"><span><i data-icon="leaf"></i>Diet</span><b id="diet"></b></div>
+      <div class="row"><span><i data-icon="filter"></i>Allergens</span><b id="allergies"></b></div>
+      <div class="row"><span><i data-icon="wallet"></i>Budget</span><b id="budget"></b></div>
+    </div>
+    <div class="connection"><span></span><span id="connected">Connecting to Twiggy…</span></div>
+  </aside>
+</main>
+<dialog id="profile">
+  <form id="settings">
+    <h2>Delivery &amp; preferences</h2>
+    <label>City<select name="city"></select></label>
+    <label>Delivery address<input name="address" required maxlength="180"></label>
+    <details><summary>Exact location for delivery estimates</summary>
+      <p>Without coordinates, Genie uses the city centre.</p>
+      <div class="row"><label>Latitude<input type="number" min="-90" max="90" step="any" name="lat"></label><label>Longitude<input type="number" min="-180" max="180" step="any" name="lng"></label></div>
+    </details>
+    <div class="row">
+      <label>Diet<select name="diet"><option value="veg">Vegetarian</option><option value="nonveg">Non-vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option></select></label>
+      <label>Budget in ₹<input required name="budget" type="number" min="1" max="100000"></label>
+    </div>
+    <fieldset><legend>Allergens to avoid</legend><div id="checks"></div></fieldset>
+    <p>Allergen checks use menu labels. Cross-contact is unknown. Changing preferences clears the cart.</p>
+    <button class="primary">Save preferences</button>
+  </form>
+</dialog>
+<dialog id="login">
+  <h2>My account</h2>
+  <p id="identity"></p>
+  <button class="secondary" data-edit>Delivery &amp; preferences</button>
+  <form id="auth">
+    <label>Email<input type="email" required name="email" autocomplete="email"></label>
+    <label>Password<input type="password" required minlength="10" name="password" placeholder="At least 10 characters" autocomplete="current-password"></label>
+    <button class="primary" value="login">Sign in</button>
+    <button class="secondary" value="signup">Create account with my preferences</button>
+  </form>
+  <button class="primary" id="logout">Sign out</button>
+</dialog>
+<dialog id="orders"><h2>Orders</h2><div id="order-list"></div></dialog>
+<div role="alert" id="toast" hidden></div>
+</body>
+</html>
