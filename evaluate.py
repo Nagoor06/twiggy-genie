@@ -116,7 +116,7 @@ def score(client, case):
 
 def main():
     rows = []
-    with running() as client:
+    with running(TWIGGY_LOCAL_EVAL="1") as client:
         for case in records("intents"):
             result = score(client, case)
             rows.append(result)

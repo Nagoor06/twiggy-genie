@@ -6,13 +6,13 @@ Start the app and open the web UI. In another terminal run `python mcp_demo.py`.
 
 ## 2. Show ask versus act
 
-In the web guest session, set Bengaluru, Vegetarian, Peanut and ₹1,000. Start with “something nice”. Genie asks one clarifying question. Try “chilli paneer”, then “make it two”, then “swap the paneer for something less spicy”. Expand the tool trace. The quantity is preserved, the replacement is milder and the cart is re-quoted. Say “no” and verify Orders is empty. Review the cart again and say “yes”. Watch the pushed status change. Say “my usual” to preview the last single-dish order.
+In the web guest session, set Bengaluru, Vegetarian, Peanut and ₹1,000. Start with “something nice”. Genie asks one clarifying question. Try “chilli paneer”, then “make it two”, then “swap the paneer for something less spicy”. Expand How Genie helped. The quantity is preserved, the replacement is milder and the cart is re-quoted. Say “no” and verify Orders is empty. Review the cart again and type “yes” or say “confirm order” with the mic on. Watch the pushed status change. Say “my usual” to preview the last single-dish order.
 
 When the request identifies a dish or a useful preference, search can proceed. A missing referent, uncertain substitution or unsupported dietary label cannot justify an automatic order. A new request never carries a previous yes into a changed cart.
 
 ## 3. Explain why confirmation lives in code
 
-The MCP caller can bypass any system prompt. A server-issued capability binds checkout to one owner, revision, total and expiry. The database transaction makes it single-use. Show the replay and concurrent-checkout tests. For the extra gate, set ₹5,000, order ten masala dosas in Bengaluru and reply “yes” once. Open Orders before replying again. The server rotated the capability and returned RECONFIRM_REQUIRED without placing anything.
+The MCP caller can bypass any system prompt. A server-issued capability binds checkout to one owner, revision, total and expiry. The database transaction makes it single-use. Show the replay and concurrent-checkout tests. For the extra gate, set ₹5,000, order ten masala dosas in Bengaluru and type “yes” once. Open Orders before replying again. In voice mode use “confirm order” and then “confirm total” on separate turns. The server rotated the capability and returned RECONFIRM_REQUIRED without placing anything.
 
 ## 4. Talk through an eval failure
 

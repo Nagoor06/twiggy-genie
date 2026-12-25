@@ -45,12 +45,29 @@ function row(left,right,css=""){
   el.append(node("span",left),node("b",right));
   return el;
 }
-let data, cart, busy=false, speak=false, timer;
+let data, cart, busy=false, timer;
+const voice = createVoice({send, busy:()=>busy, notify, ready:()=>Boolean(data && cart)});
+$("#stop-voice").onclick = () => voice.stop();
+const smallScreen = matchMedia("(max-width: 880px)");
+const sheet = $("#cart-sheet");
+const viewport = window.visualViewport;
+function fitScreen() {
+  if (!viewport || Math.abs(viewport.scale - 1) > .02) return;
+  const root = document.documentElement;
+  root.style.setProperty("--app-height", viewport.height + "px");
+  root.style.setProperty("--app-top", viewport.offsetTop + "px");
+  document.body.classList.toggle("compact", viewport.height < 490 && smallScreen.matches);
+}
+if (viewport) {
+  viewport.addEventListener("resize", fitScreen);
+  viewport.addEventListener("scroll", fitScreen);
+}
+fitScreen();
 const watchers=new Map();
 const money=value=>"₹"+value.toLocaleString("en-IN");
 const pretty=s=>s[0].toUpperCase()+s.slice(1).toLowerCase().replaceAll("_"," ");
-const modal=el=>{ document.querySelector("dialog[open]")?.close(); el.showModal(); };
-document.querySelectorAll("dialog").forEach(el=>{
+const modal=el=>{ voice.stop(); document.querySelector("dialog[open]")?.close(); el.showModal(); };
+document.querySelectorAll("dialog:not(#cart-sheet)").forEach(el=>{
   const close=button("",()=>el.close(),"close");
   close.append(icon("x"));
   close.ariaLabel="Close";
@@ -77,7 +94,11 @@ function profile() {
   $("#diet").textContent={veg:"Vegetarian",nonveg:"Non-vegetarian",jain:"Jain",eggetarian:"Eggetarian"}[p.diet];
   $("#allergies").textContent=p.allergens.map(pretty).join(", ")||"None set";
   $("#budget").textContent=money(p.budget);
-  $("#connected").textContent="Connected to Twiggy MCP";
+  $("#connected").textContent="Ready to order";
+  $("#mobile-city").textContent=p.city;
+  $("#mobile-diet").textContent=$("#diet").textContent;
+  $("#mobile-budget").textContent=money(p.budget);
+  $(".mobile-prefs").setAttribute("aria-label", "Change preferences, " + p.city + ", " + $("#diet").textContent + ", " + money(p.budget));
 }
 function controls(d){
   const step=node("div",undefined,"step");
@@ -96,7 +117,15 @@ function controls(d){
 function renderCart(c) {
   cart=c;
   const count=c.items.reduce((n,d)=>n+d.quantity,0);
-  $("#count").textContent=count;
+  const badge=$("#count");
+  const changed=Number(badge.textContent)!==count;
+  badge.textContent=count;
+  badge.hidden=!count;
+  if(changed && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    badge.animate?.([{transform:"scale(.75)"},{transform:"scale(1.25)"},{transform:"scale(1)"}],{duration:300});
+  }
+  $("#cart-peek").hidden=!count;
+  $("#cart-peek span").textContent=count+(count===1?" item":" items")+" · "+money(c.total);
   $("#total-items").textContent=count+" item"+(count===1?"":"s");
   $("#empty").hidden=count>0;
   const box=$("#basket");
@@ -124,15 +153,24 @@ async function boot(){
     await api("auth/guest",{});
     data=await api("profile");
   }
-  profile();
   await refresh();
+  profile();
   for(const order of await api("orders")){
     if(!["CANCELLED","DELIVERED"].includes(order.status))watch(order);
   }
 }
-$("#mobile-cart").onclick=()=>$("#side").classList.toggle("open");
-$("#close-cart").onclick=()=>$("#side").classList.remove("open");
+function openCart() {
+  if (!smallScreen.matches || sheet.open) return;
+  sheet.append($("#side"));
+  modal(sheet);
+}
+$("#mobile-cart").onclick=$("#cart-peek").onclick=openCart;
+$("#close-cart").onclick=()=>sheet.close();
+sheet.onclose=()=>{ if(!sheet.open) $("main").append($("#side")); };
+sheet.onclick=e=>{ if (e.target===sheet) sheet.close(); };
+smallScreen.addEventListener("change",()=>{ if(!smallScreen.matches) sheet.close(); });
 document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>{
+  if(!data) return notify("Still connecting. Try again shortly.");
   const form=$("#settings"), p=data.profile;
   form.elements.city.replaceChildren(...data.cities.map(city=>new Option(city,city)));
   for (const key of ["city","address","budget","lat","lng","diet"])form.elements[key].value=p[key]??"";
@@ -158,11 +196,12 @@ $("#settings").onsubmit=async e=>{
   try {
     data=await api("profile",body,"PUT");
     $("#profile").close();
-    profile(); disableActions(); await refresh();
+    profile(); disableActions(); voice.clear(); await refresh();
     notify("Preferences saved");
   } catch(err){notify(err);}
 };
 $("#account").onclick=()=>{
+  if(!data)return notify("Still connecting. Try again shortly.");
   $("#identity").textContent=data.email||"You’re ordering as a guest. Sign in to load your saved profile, or create an account to save these preferences. Guest orders stay separate.";
   $("#auth").hidden=!!data.email; $("#logout").hidden=!data.email;
   modal($("#login"));
@@ -175,6 +214,7 @@ $("#auth").onsubmit=async e=>{
 };
 $("#logout").onclick=async()=>{await api("auth/logout",{});location.reload();};
 $("#history").onclick=async()=>{
+  voice.stop();
   const box=$("#order-list");
   box.replaceChildren();
   try{
@@ -200,9 +240,19 @@ function watch(order) {
   $("#messages").append(badge);
   const s=new EventSource("/api/orders/"+order.order_id+"/events");
   watchers.set(order.order_id,s);
+  s.onerror=()=>{if(s.readyState===EventSource.CLOSED) {
+    watchers.delete(order.order_id);
+    badge.textContent="Tracking paused. Open Orders to check the latest status.";
+  }};
   s.addEventListener("status",event=>{
     const update=JSON.parse(event.data);
-    badge.textContent=update.order_id+"  ·  "+pretty(update.status)+"  ·  "+update.restaurant.name;
+    const stages=["PLACED","ACCEPTED","PREPARING","OUT_FOR_DELIVERY","DELIVERED"];
+    const meter=node("div",undefined,"journey");
+    const progress=stages.indexOf(update.status);
+    stages.forEach((stage,i)=>meter.append(node("i",undefined,i<=progress?"reached":"")));
+    badge.replaceChildren(row(pretty(update.status),money(update.total)),node("small",update.restaurant.name+" · "+update.order_id));
+    if(progress>=0)badge.append(meter);
+    badge.dataset.status=update.status;
     if(["DELIVERED","CANCELLED"].includes(update.status)){
       s.close();watchers.delete(update.order_id);
     }
@@ -212,52 +262,87 @@ function watch(order) {
 function disableActions(){
   document.querySelectorAll(".actions button,.option").forEach(el=>el.disabled=true);
 }
+function illustration(dish) {
+  const kind=/cake|sweet|dessert|ice cream|gulab|brownie|kheer|barfi|jalebi/i.test(dish.name)?"sweet":
+    dish.spice_level>=4?"spicy":/salad|idli|bowl|rice|soup|veg/i.test(dish.name)?"light":"surprise";
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const use=document.createElementNS(svg.namespaceURI,"use");
+  svg.setAttribute("aria-hidden","true");
+  svg.setAttribute("class","dish-art "+kind);
+  use.setAttribute("href","/static/food.svg#"+kind);
+  svg.append(use);
+  return svg;
+}
+function receipt(cart) {
+  const card=node("section",undefined,"receipt");
+  const heading=node("div",undefined,"dish-title");
+  const detail=node("div");
+  detail.append(node("b",cart.restaurant.name),node("small",cart.eta_minutes+" min · "+cart.city));
+  heading.append(illustration(cart.items[0]),detail);
+  card.append(heading);
+  for(const item of cart.items)card.append(row(item.quantity+" × "+item.name,money(item.subtotal)));
+  card.append(row("Total",money(cart.total),"receipt-total"));
+  return card;
+}
 function finish(answer, data) {
+  if(data.kind==="preview" && data.cart?.items?.length) {
+    const line=answer.querySelector(".reply-text");
+    const first=data.cart.items[0];
+    const lead=data.text.split(first.quantity+" × "+first.name)[0];
+    line.textContent=lead.trim().replace(/ is$/,"") || "Here’s your order";
+    answer.append(receipt(data.cart));
+    answer.append(node("p","Deliver to "+data.cart.address+". "+(data.cart.total>2000?"This total needs two confirmations. ":"")+"Shall I place it?","ask"));
+  }
   const actions=node("div",undefined,"actions");
   const offer=(text,prompt=text)=>actions.append(button(text,()=>send(prompt)));
-  if(["preview","reconfirm"].includes(data.kind)){
-    offer(data.kind==="preview"?"Yes, place order":"Yes, confirm total","Yes");
+  if(["preview","reconfirm","voice_check"].includes(data.kind)){
+    offer(data.kind==="reconfirm"||data.second?"Yes, confirm total":"Yes, place order","Yes");
     offer("Not now","No");
   } else if(data.kind==="blocked"&&cart.items.length)offer("Review order","Preview order");
   else if(["refuse","unavailable","clarify"].includes(data.kind))offer("Show options","Show me options");
   if(data.options)for(const dish of data.options){
-    const option=button("",()=>send("Add "+dish.id),"option");
+    const option=button("",()=>send("Add "+dish.id,false,"Add "+dish.name),"option");
     const detail=node("span",dish.name);
     detail.append(node("small",dish.restaurant+" · "+dish.eta_minutes+" min · ★ "+dish.rating));
-    option.append(detail,node("b",money(dish.price)+" +"));
+    option.append(illustration(dish),detail,node("b",money(dish.price)+" +"));
     answer.append(option);
   }
   if(actions.childElementCount)answer.append(actions);
   if(data.kind==="placed")watch(data.order);
-  if(speak&&window.speechSynthesis){
-    speechSynthesis.cancel();
-    const speech=new SpeechSynthesisUtterance(data.text.replaceAll("₹","rupees "));
-    speech.lang="en-IN";speechSynthesis.speak(speech);
-  }
 }
-async function send(raw){
+
+async function send(raw, fromVoice=false, visibleText=""){
   const message=raw.trim();
   if(!message||busy)return;
-  busy=true; $("#send").disabled=true;
-  $("#side").classList.remove("open");
+  if(!data||!cart)return notify("Still connecting. Try again shortly.");
+  busy=true;
+  voice.thinking();
+  $("#send").disabled=true;
+  sheet.close();
   $("#welcome").hidden=true;
   disableActions();
   const input=$("#prompt");
+  if(!fromVoice && smallScreen.matches)input.blur();
   input.value="";input.rows=1;
   const messages=$("#messages"), reply=node("div",undefined,"reply"), img=node("img");
   img.src="/static/genie.svg";img.alt="";
-  const answer=node("div",undefined,"answer"), trace=node("details",undefined,"trace");
-  const title=node("summary","Checking…"), output=node("p","");
-  trace.append(title);
-  answer.append(node("b","Genie"),trace,output);
+  const answer=node("div",undefined,"answer"), steps=node("details",undefined,"steps");
+  const title=node("summary","How Genie helped"), output=node("p","","reply-text");
+  const progress=node("div","Thinking","thinking");
+  steps.append(title);
+  answer.append(node("b","Genie"),progress,output);
   reply.append(img,answer);
-  messages.append(node("div",message,"bubble"),reply);scrollEnd();
+  const bubble=node("div",visibleText||message,"bubble");
+  if (fromVoice)bubble.prepend(icon("mic"));
+  messages.append(bubble,reply);
+  scrollEnd();
+  let result;
   try{
     const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({message})});
-    if(!response.ok)throw new Error((await response.json()).detail);
+      body:JSON.stringify({message,voice:fromVoice})});
+    if(!response.ok)throw new Error(response.status===401?"Session expired. Refresh to start again.":"Couldn’t send that request. Try again.");
     const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer="", calls=0, step, finished=false;
+    let buffer="";
     while(true){
       const {value,done}=await reader.read();
       if(done)break;
@@ -265,26 +350,37 @@ async function send(raw){
       const chunks=buffer.split("\n\n");buffer=chunks.pop();
       for(const event of chunks){
         const [header, content]=event.split("\n"), type=header.slice(7), payload=JSON.parse(content.slice(6));
-        if(type==="tool"){
-          calls++;title.textContent=payload.name.replaceAll("_"," ")+"…";
-          step=node("div",payload.name);
-          if(Object.keys(payload.args).length)step.append(node("small",JSON.stringify(payload.args)));
-          trace.append(step);
-        }else if(type==="result"){
-          step.append(node("small",payload.summary));
-          title.textContent=calls+" tool call"+(calls===1?"":"s");
+        if(type==="progress")progress.textContent=payload.label;
+        else if(type==="step"){
+          const line=node("div",payload.label);
+          line.append(node("small",payload.summary));
+          steps.append(line);
         }else if(type==="delta"){
-          trace.hidden=!calls;
+          progress.hidden=true;
           output.textContent+=payload.text;
         }else if(type==="done"){
-          finished=true;output.textContent=payload.text;finish(answer,payload);
+          progress.hidden=true;
+          output.textContent=payload.text;
+          finish(answer,payload);
+          if(steps.childElementCount>1)answer.append(steps);
+          result=payload;
         }else if(type==="error")throw new Error(payload.detail);
         scrollEnd();
       }
     }
-    if(!finished)throw new Error("Stream ended early. Check your orders before retrying.");
-  }catch(err){output.textContent=err.message;trace.hidden=true;}
-  finally{busy=false;$("#send").disabled=false;await refresh().catch(notify);scrollEnd();}
+    if(!result)throw new Error("Stream ended early. Check your orders before retrying.");
+  }catch(err){
+    progress.hidden=true;
+    output.textContent=err instanceof TypeError?"Connection interrupted. Check Orders before retrying.":err.message;
+    if(!result && err.message.startsWith("Session expired"))
+      answer.append(button("Refresh",()=>location.reload(),"secondary"));
+  }finally{
+    await refresh().catch(notify);
+    busy=false;
+    $("#send").disabled=false;
+    scrollEnd();
+    voice.reply(result);
+  }
 }
 $("#composer").onsubmit=e=>{e.preventDefault();send($("#prompt").value);};
 $("#prompt").onkeydown=e=>{
@@ -297,31 +393,15 @@ $("#prompt").oninput=e=>{
 document.querySelectorAll("[data-send]").forEach(el=>el.onclick=()=>send(el.dataset.send));
 $("#new").onclick=async()=>{
   if(busy)return;
+  voice.clear();
   try{
     await api("chat/reset",{});
     $("#messages").replaceChildren();$("#welcome").hidden=false;
     for(const watcher of watchers.values())watcher.close();
     watchers.clear();
-    $("#prompt").focus();
+    $("#timeline").scrollTop=0;
+    if(!smallScreen.matches)$("#prompt").focus();
   }catch(err){notify(err);}
 };
-$("#audio").onclick=()=>{
-  if(!window.speechSynthesis)return notify("Spoken replies aren’t supported in this browser.");
-  speak=!speak;
-  if(!speak)speechSynthesis.cancel();
-  $("#audio span").textContent=speak?"Voice on":"Voice off";
-  $("#audio").setAttribute("aria-pressed",String(speak));
-};
-$("#mic").onclick=()=>{
-  const Recognizer=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!Recognizer)return notify("Speech input is unavailable here. Try a supported browser over HTTPS.");
-  const recog=new Recognizer();
-  recog.lang="en-IN";
-  recog.onstart=()=>$("#mic").classList.add("listening");
-  recog.onend=()=>$("#mic").classList.remove("listening");
-  recog.onresult=e=>{$("#prompt").value=e.results[0][0].transcript;$("#prompt").focus();};
-  recog.onerror=()=>notify("Couldn’t hear you. Check microphone permissions or type your request.");
-  recog.start();
-};
 window.addEventListener("focus",()=>{if(data&&!busy)refresh().catch(notify);});
-boot().catch(notify);
+boot().catch(()=>{ $("#connected").textContent="Offline"; notify("Couldn’t connect to Genie. Refresh to retry."); });

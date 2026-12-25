@@ -15,7 +15,9 @@ class DeploymentTest(unittest.TestCase):
             profile = client.post("/api/auth/guest", headers=headers, json={})
             self.assertEqual(profile.status_code, 200)
             self.assertIn("secure", profile.headers["set-cookie"].lower())
-            auth = {**headers, "authorization": "Bearer " + profile.json()["token"]}
+            self.assertEqual(profile.json(), {"ok": True})
+            issued = client.post("/api/eval/token", headers=headers, json={})
+            auth = {**headers, "authorization": "Bearer " + issued.json()["token"]}
             init = client.post("/mcp", headers={**auth, "accept": "application/json, text/event-stream"},
                                json={"jsonrpc": "2.0", "method": "initialize", "id": 1,
                                      "params": {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -24,5 +26,6 @@ class DeploymentTest(unittest.TestCase):
             self.assertIn("tools", init.json()["result"]["capabilities"])
             response = client.post("/api/chat", headers=auth, json={"message": "Something spicy under ₹300"})
             self.assertIn("event: done", response.text)
-            self.assertIn("preview_order", response.text)
+            self.assertIn("Reviewing your total", response.text)
+            self.assertNotIn("preview_order", response.text)
             self.assertEqual(client.get("/api/orders", headers=auth).json(), [])

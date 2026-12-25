@@ -37,8 +37,7 @@ class Genie:
         self.state = store.chat_state(uid)
 
     async def call(self, name, **kwargs):
-        safe = {k: v for k, v in kwargs.items() if k != "confirmation_id"}
-        await self.emit("tool", {"name": name, "args": safe})
+        await self.emit("tool", {"name": name})
         try:
             data = await invoke(self.session, name, kwargs)
         except RuleError:
@@ -80,8 +79,16 @@ class Genie:
                                   replace_dish_id=replace, expected_revision=cart["revision"], **rules)
         return await self.preview(updated, prefix)
 
-    async def turn(self, raw):
+    async def turn(self, raw, *, voice=False):
         text = nlu.normalize(raw)
+        if voice and (text in nlu.YES or text == "confirm total"):
+            if not self.state.get("pending"):
+                return question("Please review your cart before confirming an order.")
+            required = "confirm total" if self.state.get("second") else "confirm order"
+            if text != required:
+                return message("voice_check", f'For checkout, say “{required}” or use the button below.',
+                               second=bool(self.state.get("second")))
+            text = "yes"
         pending = self.state.pop("pending", None)
         more = self.state.pop("offer_options", False)
         if text in nlu.YES:
@@ -254,11 +261,11 @@ class Genie:
                        "diet, exclusions, time and budget. Would you like other options?")
 
 
-async def respond(uid, token, text, emit):
+async def respond(uid, token, text, emit, *, voice=False):
     async with connected(token) as session:
         bot = Genie(uid, session, emit)
         try:
-            response = await bot.turn(text)
+            response = await bot.turn(text, voice=voice)
         except RuleError as exc:
             response = message("blocked", str(exc))
         if response["kind"] in ("refuse", "unavailable"):

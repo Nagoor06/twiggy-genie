@@ -52,7 +52,7 @@ stateDiagram-v2
   Placed --> [*]
 ```
 
-Preview mints a random capability with a five-minute lifetime. The commerce table stores the digest. Genie's server-side dialogue retains the pending ID so the UI never needs to read or echo it. Tool traces omit that field. New previews replace the previous one. A cart revision, owner, total, expiry and token must all match. Stage one cannot be skipped by setting the high-value flag early. The second token keeps the original expiry.
+Preview mints a random capability with a five-minute lifetime. The commerce table stores the digest. Genie's server-side dialogue retains the pending ID so the UI never needs to read or echo it. The public chat stream contains only customer-facing progress, short summaries and response data. The isolated evaluation process enables tool names for scoring. No tool arguments are streamed. Voice confirmations use distinct phrases for the first and second stage. New previews replace the previous one. A cart revision, owner, total, expiry and token must all match. Stage one cannot be skipped by setting the high-value flag early. The second token keeps the original expiry.
 
 Checkout uses BEGIN IMMEDIATE. Validation, inserting one immutable order, removing the cart and consuming the confirmation commit together. Competing requests see the consumed state. There is no external payment or delivery side effect. In a real payment integration, persist an idempotency key and an outbox record in that same transaction.
 

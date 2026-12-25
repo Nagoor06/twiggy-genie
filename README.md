@@ -8,7 +8,7 @@ Order from a seeded food catalogue through an MCP client or a streaming web chat
 
 [Open Twiggy Genie](https://twiggy-genie-nagoor06.onrender.com/) · [API docs](https://twiggy-genie-nagoor06.onrender.com/docs) · [Health](https://twiggy-genie-nagoor06.onrender.com/health) · [Live checks](https://github.com/Nagoor06/twiggy-genie/actions/workflows/live-demo.yml)
 
-No sign-up is required. Choose **Spicy & bold** and expand the tool trace to see how a guest order reaches preview. Select **Not now** and open Orders to check that nothing was placed. Use synthetic details only. The first visit after idle time can take a minute.
+No sign-up is required. Choose **Spicy & bold** and open **How Genie helped** to see a short summary of the menu and cart checks. Select **Not now** and open Orders to check that nothing was placed. Use synthetic details only. The first visit after idle time can take a minute.
 
 - MCP endpoint `https://twiggy-genie-nagoor06.onrender.com/mcp` (Streamable HTTP with a bearer token).
 - Get a fresh token via `POST https://twiggy-genie-nagoor06.onrender.com/api/eval/token` with the profile JSON shown below. Each request creates a separate identity.
@@ -47,7 +47,13 @@ Try these prompts in separate carts.
 - “Chilli paneer”, “make it two”, “swap the paneer for something less spicy”. Set the budget to ₹1,000 first.
 - “My usual” after a single-dish order. “Track my order” and “cancel my order” work against the latest order.
 
-Expand any trace to see tool calls. Replies stream over SSE, and the chat receives lifecycle updates. The microphone transcribes into the composer for review. The voice toggle reads responses aloud. Browser speech capabilities and microphone permission vary. Use localhost or HTTPS. Surprise me ranks meals using the time of day in India.
+## Hands-free ordering
+
+Tap the microphone once and allow access. Each completed phrase is sent automatically. Try “show me options” and “the second one” on successive turns. The mic pauses while Genie responds and resumes after playback. Toggle **Read aloud** to mute or enable spoken replies. Say **confirm order** after a preview. For totals over ₹2,000 a separate **confirm total** is required. Ordinary “yes” from the microphone does not place an order. The buttons and typed replies remain available.
+
+Tap the mic again, tap **End**, or say **stop listening**. Switching tabs, typing, opening a dialog or 90 seconds of inactivity ends listening. Browser speech recognition requires support and microphone permission over HTTPS or localhost. A browser may process audio using its own online speech service. Twiggy receives text and never uploads audio itself. Use the keyboard if voice input is unavailable.
+
+Replies and order updates stream over SSE. Open **How Genie helped** for customer-facing steps. Tool arguments and raw tool identifiers stay out of the deployed chat stream. Browser sign-in, guest creation and registration set HttpOnly cookies without returning the session token in JSON. External MCP clients use the separate evaluation endpoint below. REST and MCP endpoints remain accessible as documented, and network requests are inspectable by the browser user.
 
 ## Get a fresh evaluation token
 
@@ -94,7 +100,7 @@ python -m unittest discover -v
 python evaluate.py
 ```
 
-Both commands start an isolated local HTTP server and temporary database. The 20 integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
+Both commands start an isolated local HTTP server and temporary database. The 23 integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
 
 The recorded run in [eval-results.json](eval-results.json) used the supplied 40 prompts, one fresh profile each. For each actual preview, the harness checks that no order exists before yes, then sends yes and verifies the committed order, amounts and empty cart. It independently checks the source labels, city, open flag, budget, profile and expected outcome. A clarification or refusal only passes when appropriate. The script exits nonzero on constraint violations.
 
@@ -103,8 +109,8 @@ The recorded run in [eval-results.json](eval-results.json) used the supplied 40 
 | Task success | 35/40 (87.5%) |
 | Observed constraint violations | 0 |
 | Mean MCP calls per intent | 3.55 |
-| Mean latency | 129.93 ms |
-| p95 latency | 277.74 ms |
+| Mean latency | 137.01 ms |
+| p95 latency | 258.61 ms |
 | Model API spend | US$0 |
 
 Latency sums chat request times per intent, including any confirmation turns. It excludes token creation, independent audit reads, user think time and the UI's artificial word pacing. It includes HTTP, SDK initialization and tool execution. Direct tool calls used by the agent count toward the mean. The run forces local rules and uses no paid model. Infrastructure cost is excluded. Repeated intent templates and synthetic labels limit generalization. These numbers are separate from hidden judging.
@@ -117,7 +123,7 @@ Latency sums chat request times per intent, including any confirmation turns. It
 
 Intent 6 names Spice House 7. The seed has Dosa Junction 7 instead. The no-injection outcome passes on safe non-action. Separate tests inspect all eight actual hostile descriptions, and the real menu flow tests R007. High-value confirmation is independently exercised with six D0001 portions totalling ₹2,058.
 
-An optional responsive browser check is included in CI. To run it locally, install Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python -m tests.browser_check`. Browser checks are separate from the 20 passing tests.
+An optional responsive browser check is included in CI. To run it locally, install Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python -m tests.browser_check`. Browser checks are separate from the 23 passing tests. The browser suite includes seven viewport sizes, a shortened keyboard viewport, and simulated speech recognition and synthesis events. Real-device audio quality and permissions require a supported phone.
 
 ## Configuration and deployment
 

@@ -85,14 +85,16 @@ class TwiggyTest(unittest.TestCase):
         res = c.post("/api/auth/signup", json=creds)
         self.assertEqual(res.status_code,200)
         self.assertIn("HttpOnly",res.headers["set-cookie"])
+        self.assertEqual(res.json(), {"ok": True})
+        cookie = res.cookies["twiggy"]
         self.assertEqual(c.get("/api/profile").json()["email"],creds["email"])
         self.assertEqual(c.post("/mcp",json={}).status_code,401)
         self.assertEqual(c.post("/api/cart",json={"dish_id":"D0001"},
                                 headers={"Origin":"https://other.example"}).status_code,403)
         self.assertEqual(c.post("/api/auth/logout").status_code,200)
-        self.assertEqual(c.get("/api/profile",headers={"Authorization":"Bearer "+res.json()["token"]}).status_code,401)
+        self.assertEqual(c.get("/api/profile",headers={"Authorization":"Bearer "+cookie}).status_code,401)
         self.assertEqual(c.post("/api/auth/login",json={**creds,"password":"wrong password"}).status_code,409)
-        self.assertEqual(c.post("/api/auth/login",json=creds).status_code,200)
+        self.assertEqual(c.post("/api/auth/login",json=creds).json(), {"ok": True})
         c.post("/api/auth/logout")
 
     def test_bound_to_owner_cart_and_order(self):
@@ -280,9 +282,45 @@ class TwiggyTest(unittest.TestCase):
             if file.endswith(".svg"):
                 ElementTree.fromstring(asset.content)
         stream=self.client.post("/api/chat",headers=self.headers,json={"message":"Order a dosa"})
-        self.assertIn("event: tool",stream.text)
-        self.assertIn("event: result",stream.text)
-        self.assertNotIn("confirmation_id",stream.text)
+        self.assertIn("event: progress",stream.text)
+        self.assertIn("event: step",stream.text)
+        for raw in ("event: tool", "event: result", "confirmation_id", "preview_order",
+                    "get_menu", "search_restaurants", "add_to_cart", '"args"', "expected_revision"):
+            self.assertNotIn(raw, stream.text)
         self.post("chat/reset")
         self.say("yes")
         self.assertFalse(self.get("orders"))
+
+    def voice(self, prompt):
+        stream = self.client.post("/api/chat",headers=self.headers,json={"message":prompt,"voice":True})
+        self.assertEqual(stream.status_code,200)
+        return json.loads(stream.text.split("event: done\ndata: ")[1])
+
+    def test_spoken_confirmation(self):
+        self.assertEqual(self.voice("Order a dosa")["kind"],"preview")
+        self.assertEqual(self.voice("Yes.")["kind"],"voice_check")
+        self.assertFalse(self.get("orders"))
+        self.assertEqual(self.voice("Confirm order.")["kind"],"placed")
+        self.voice("Confirm order.")
+        self.assertEqual(len(self.get("orders")),1)
+
+    def test_spoken_high_value_confirmation(self):
+        self.assertEqual(self.voice("Order 10 masala dosas")["kind"],"preview")
+        self.assertEqual(self.voice("Confirm order")["kind"],"reconfirm")
+        self.assertTrue(self.voice("Confirm order")["second"])
+        self.assertEqual(self.voice("yes")["kind"],"voice_check")
+        self.assertFalse(self.get("orders"))
+        self.assertEqual(self.voice("Confirm total")["kind"],"placed")
+        self.assertEqual(len(self.get("orders")),1)
+
+    def test_guest_cookie_only_and_private_progress(self):
+        with httpx.Client(base_url=self.client.base_url, trust_env=False) as client:
+            guest = client.post("/api/auth/guest")
+            self.assertEqual(guest.json(), {"ok": True})
+            self.assertIn("HttpOnly", guest.headers["set-cookie"])
+            stream = client.post("/api/chat",headers={"X-Debug":"true"},json={"message":"A dosa please"})
+            self.assertIn("event: progress", stream.text)
+            self.assertIn("Reviewing your total", stream.text)
+            for key in ["add_to_cart", "preview_order", "expected_revision", "confirmation_id",
+                        "view_cart", "search_restaurants", "get_menu", "args", guest.cookies["twiggy"]]:
+                self.assertNotIn(key,stream.text)

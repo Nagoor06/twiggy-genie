@@ -107,7 +107,7 @@ class Signup(Credentials):
 def session(response, token):
     response.set_cookie("twiggy", token, httponly=True, secure=os.getenv("TWIGGY_SECURE") == "1",
                         samesite="strict", max_age=86400, path="/")
-    return {"token": token}
+    return {"ok": True}
 
 
 @app.post("/api/eval/token")
@@ -232,6 +232,21 @@ async def reset(uid: Identity):
 
 class Chat(Model):
     message: str = Field(min_length=1, max_length=1000)
+    voice: bool = Field(default=False, strict=True)
+
+
+# UI events deliberately contain no tool identifiers, arguments or raw results.
+# Only the isolated evaluation subprocess requests names for scoring.
+STEPS = {
+    "view_cart": "Checking your cart",
+    "search_restaurants": "Finding nearby matches",
+    "get_menu": "Checking the menu",
+    "add_to_cart": "Updating your cart",
+    "preview_order": "Reviewing your total",
+    "place_order": "Confirming your order",
+    "track_order": "Checking delivery status",
+    "cancel_order": "Checking cancellation",
+}
 
 
 @app.post("/api/chat")
@@ -241,12 +256,21 @@ async def chat(body: Chat, request: Request, uid: Identity):
     lock = locks.setdefault(uid, asyncio.Lock())
 
     async def emit(name, obj):
+        if name in {"tool", "result"}:
+            if name == "tool" and os.getenv("TWIGGY_LOCAL_EVAL") == "1" and not os.getenv("RENDER"):
+                await queue.put(sse("tool", {"name": obj["name"]}))
+            stage = STEPS.get(obj["name"], "Checking your request")
+            if name == "tool":
+                await queue.put(sse("progress", {"label": stage}))
+            else:
+                await queue.put(sse("step", {"label": stage, "summary": obj["summary"]}))
+            return
         await queue.put(sse(name, obj))
 
     async def producer():
         try:
             async with lock:
-                result = await respond(uid, token, body.message, emit)
+                result = await respond(uid, token, body.message, emit, voice=body.voice)
                 for chunk in re.findall(r"\S+\s*", result["text"]):
                     await emit("delta", {"text": chunk})
                     if os.getenv("TWIGGY_FAST_STREAM") != "1":
