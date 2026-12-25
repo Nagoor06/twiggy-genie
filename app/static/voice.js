@@ -180,7 +180,9 @@ function createVoice({send, busy, notify, ready}) {
     active = true;
     emptyTurns = 0;
     armIdle();
-    resume(0);
+    // Keep the first start inside the user's tap. Subsequent starts follow playback.
+    show("Getting ready", "wait");
+    listen();
   };
   audio.onclick = () => {
     if (!synth) return notify("Read aloud isn’t supported here.");

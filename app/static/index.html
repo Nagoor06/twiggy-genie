@@ -17,7 +17,7 @@
   <nav>
     <button class="plain" aria-label="New chat" id="new" title="Start a fresh chat"><i data-icon="plusbox"></i><span>New chat</span></button>
     <button class="plain" aria-label="Orders" id="history" title="Order history"><i data-icon="clock"></i><span>Orders</span></button>
-    <button class="plain" id="mobile-cart" aria-haspopup="dialog" aria-controls="cart-sheet" aria-label="Your cart"><i data-icon="bag"></i><b id="count">0</b></button>
+    <button class="plain" id="mobile-cart" aria-haspopup="dialog" aria-controls="cart-sheet" aria-label="Your cart"><i data-icon="bag"></i><b id="count" hidden>0</b></button>
     <button id="account" aria-label="Account and sign in" title="Account and sign in"><i data-icon="user"></i></button>
   </nav>
 </header>
@@ -65,7 +65,7 @@
         <button type="button" id="stop-voice" aria-label="End voice chat">End</button>
       </div>
       <form id="composer">
-        <textarea id="prompt" rows="1" maxlength="1000" aria-label="Message Genie" placeholder="Ask for a dish or a budget…"></textarea>
+        <textarea id="prompt" rows="1" maxlength="1000" aria-label="Message Genie" placeholder="Ask Genie for food…"></textarea>
         <button type="button" class="plain" id="mic" aria-label="Start hands-free voice chat" title="Start hands-free voice chat"><i data-icon="mic"></i><span class="stop-square"></span></button>
         <button id="send" aria-label="Send message"><i data-icon="up"></i></button>
       </form>
