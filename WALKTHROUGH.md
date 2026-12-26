@@ -12,7 +12,7 @@ In the web guest session, set Bengaluru, Vegetarian, Peanut and ₹1,000. Start 
 
 When the request identifies a dish or a useful preference, search can proceed. A missing referent, uncertain substitution or unsupported dietary label cannot justify an automatic order. A new request never carries a previous yes into a changed cart.
 
-For a two-cart demo, select Hyderabad, non-vegetarian and ₹1,000. Add chicken biryani and say “I want it from Biryani Hub”. Choose the third dish and tap Keep both carts. Compare ₹270 and ₹286, adjust the biryani quantity in the saved cart, then switch and decline checkout. No extra biryani should appear when mentioning the restaurant. During a spoken response, speak to interrupt or use the Interrupt button.
+For a two-cart demo, select Hyderabad, non-vegetarian and ₹1,000. Add chicken biryani and say “I want it from Biryani Hub”. Choose the third dish and tap Keep both carts. Compare ₹270 and ₹286, adjust the biryani quantity in the saved cart, then switch and decline checkout. No extra biryani should appear when mentioning the restaurant. While Genie lists restaurants, try saying “more options” to interrupt. If Genie detects speaker feedback, wait for Listening before your next command. Stay silent for one reply and verify no new chat bubble appears.
 
 ## 3. Explain why confirmation lives in code
 

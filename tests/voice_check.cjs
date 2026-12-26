@@ -46,11 +46,12 @@ function setup(){
     reading:()=>reading,listening:()=>listening,state:()=>document.querySelector("#voice-state").textContent,
     mic:()=>document.querySelector("#mic").onclick(),
     reply(result){busy=false;voice.reply(result);tick();},
-    finish(){const u=reading;assert.ok(u);reading=null;u.onend();tick();},
+    mute(){document.querySelector("#audio").onclick();},
+    finish(wait=250){const u=reading;assert.ok(u);reading=null;u.onend();tick(wait);},
     error(error){assert.ok(listening);listening.onerror({error});tick(600);}};
 }
 
-test("silence, background-like filler, interim, low-confidence and echo never interrupt; a command does",()=>{
+test("silence, filler, interim and low-confidence results never interrupt; a distinct command does",()=>{
   const v=setup();v.mic();v.say("Show options");
   v.reply({kind:"options",text:"Choose by name or number",portions:1,options:[{name:"Dosa",price:100}]});
   const first=v.reading();
@@ -59,8 +60,6 @@ test("silence, background-like filler, interim, low-confidence and echo never in
   v.say("show"); v.say("background conversation");
   assert.equal(v.reading(),first);
   v.say("more options",true,.25);
-  assert.equal(v.reading(),first);
-  v.say(first.text);
   assert.equal(v.reading(),first);
   v.say("more options",false);
   assert.equal(v.reading(),first);
@@ -92,11 +91,11 @@ test("both approvals are forwarded only after their respective spoken summaries"
   assert.equal(v.listening(),null);
 });
 
-test("warm recognizer survives normal playback end, conflict falls back and network restarts",()=>{
+test("normal playback gets a fresh recognizer, conflict falls back and network restarts",()=>{
   const v=setup();v.mic();v.say("hello");
   v.reply({kind:"clarify",text:"What would you like?"});
   const count=v.starts();v.finish();
-  assert.equal(v.starts(),count,"no new mic start after normal playback");
+  assert.equal(v.starts(),count+1,"start exactly one fresh mic after playback");
   v.say("show restaurants");
   v.reply({kind:"restaurants",text:"Here are restaurants",restaurants:[{name:"Tiffin",eta_minutes:25}]});
   v.error("audio-capture");
@@ -106,6 +105,79 @@ test("warm recognizer survives normal playback end, conflict falls back and netw
   v.error("network");assert.ok(v.listening());
   v.say("more options");
   assert.deepEqual(v.sent,["hello","show restaurants","more options"]);
+});
+
+function finalResult(transcript){
+  const result=[{transcript,confidence:.99}];result.isFinal=true;
+  return {results:[result]};
+}
+
+test("playback callbacks cannot send a partial, misheard or late reply, even without speechstart",()=>{
+  for(const leave of ["end","error","mute","timeout"]){
+    const v=setup();v.mic();v.say("Show options");
+    v.reply({kind:"clarify",text:"Dosa, 100 rupees. Which would you like?"});
+    const old=v.listening(), result=old.onresult, ended=old.onend, error=old.onerror;
+    const line=v.reading().text;
+    if(leave==="end")v.finish(0);
+    if(leave==="error"){v.reading().onerror();v.tick();}
+    if(leave==="mute")v.mute();
+    if(leave==="timeout")v.tick(46000);
+    assert.equal(v.listening(),null,leave);
+    result(finalResult("would you like"));
+    v.tick(1200);
+    const fresh=v.listening();
+    assert.ok(fresh && fresh!==old,leave);
+    result(finalResult(line));
+    result(finalResult("one dosa hundred rupees which one you like"));
+    error({error:"not-allowed"});ended();
+    assert.equal(v.listening(),fresh);
+    v.say("the second one");
+    assert.deepEqual(v.sent,["Show options","the second one"],leave);
+  }
+});
+
+test("speaker leakage switches to listening between turns until a new session",()=>{
+  for(const echo of ["Here are the choices. One. Dosa, 100 rupees. Which would you like?",
+                    "order one dosa for a hundred rupees"]){
+    const v=setup();v.mic();v.say("Show options");
+    v.reply({kind:"options",text:"Choose",portions:1,options:[{name:"Dosa",price:100}]});
+    v.say(echo);
+    assert.ok(v.reading());assert.equal(v.listening(),null);
+    v.finish();v.say("the first one");
+    v.reply({kind:"preview",text:"Preview",cart:v.cart});
+    assert.equal(v.listening(),null);
+    v.finish();v.say("yes");
+    v.reply({kind:"voice_check",text:"Final check",second:true,cart:v.cart});
+    assert.equal(v.listening(),null);
+    v.finish();v.say("yes");
+    assert.deepEqual(v.sent,["Show options","the first one","yes","yes"]);
+    v.reply({kind:"placed",text:"Placed"});v.finish();
+    v.mic();v.mic();v.say("Show restaurants");
+    v.reply({kind:"clarify",text:"Which city?"});
+    assert.ok(v.listening()&&v.reading());
+  }
+});
+
+test("a trailing fragment on the new mic is ignored, and stopping cancels the delayed restart",()=>{
+  const v=setup();v.mic();v.say("Show restaurants");
+  v.reply({kind:"clarify",text:"Which menu would you like?"});
+  v.finish();v.tick(700);v.say("would you like");
+  assert.deepEqual(v.sent,["Show restaurants"]);
+  v.say("show options");
+  v.reply({kind:"clarify",text:"Which one?"});
+  v.finish(0);v.mic();v.tick(2000);
+  assert.equal(v.listening(),null);
+  assert.deepEqual(v.sent,["Show restaurants","show options"]);
+});
+
+test("a fresh command can repeat a full dish name or use the same words as a suggestion",()=>{
+  for(const choice of ["Hyderabad Chicken Biryani Special","I would like one masala dosa","add one masala dosa","one"]){
+    const v=setup();v.mic();v.say("Show options");
+    v.reply({kind:"options",text:"Options",portions:1,options:[
+      {name:"Masala Dosa",price:180},{name:"Hyderabad Chicken Biryani Special",price:290}]});
+    v.finish();v.say(choice);
+    assert.deepEqual(v.sent,["Show options",choice]);
+  }
 });
 
 test("an old recognizer cannot dispatch duplicate turns after a final result",()=>{

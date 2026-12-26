@@ -11,7 +11,8 @@ function createVoice({send, busy, notify, ready}) {
   const synth=window.speechSynthesis;
   let active=false, speaker=false, audioChosen=false, recognizer=null, speech=null;
   let restart, idle, speechTimer, started=0, failures=0, networkFailures=0;
-  let playbackRecognition=true, pending="", checkout=false, echoText="", echoUntil=0;
+  let playbackRecognition=true, pending="", checkout=false, echoText="", micReadyAt=0;
+  const outputTailMs=220, echoWindowMs=2200;
 
   const words=text=>text.toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
   const echoWords=text=>words(text).replace(/\b[1-9]\b/g,n=>["","one","two","three","four","five","six","seven","eight","nine"][Number(n)]);
@@ -21,15 +22,25 @@ function createVoice({send, busy, notify, ready}) {
   const command=/^(?:(?:hey genie|genie|please|wait|okay|ok|actually|no|yeah)[ ,]+)*(?:show|find|list|open|order|add|bring|get|give|send|want|i want|i would like|make|change|update|set|switch|swap|replace|keep|remove|delete|clear|review|check|track|cancel|compare|surprise)\s+\S/;
   const shortCommand=/^(?:more(?: options?| restaurants?)?|other (?:options?|restaurants?)|next(?: page)?|cheapest first|fastest first|(?:the |option |number )?(?:one|two|three|four|five|first|second|third|fourth|fifth|[1-9])(?: one| option| restaurant)?|not now|no|no thanks|stop|stop listening|stop voice|end voice chat|turn (?:the )?mic off)$/;
   function isEcho(text) {
-    const normalized=echoWords(text), said=echoWords(echoText);
+    const normalized=echoWords(text), said=echoText;
     if(!normalized || !said)return false;
-    if(speech&&(" "+said+" ").includes(" "+normalized+" "))return true;
-    const tokens=normalized.split(" "), echoed=new Set(said.split(" "));
-    // Reject near echoes too, while letting a distinct command through.
-    if(!speech&&tokens.length<4)return false; // A fresh short answer may repeat a spoken option.
     if(normalized===said)return true;
+    const tokens=normalized.split(" ");
+    if(!speech){
+      // On a fresh mic only the tail of the audio could still be audible.
+      // Repeating an option or ordering a dish by its full name is expected.
+      if(tokens.length<2 || shortCommand.test(normalized) || command.test(normalized))return false;
+      if((" "+said).endsWith(" "+normalized))return true;
+      if(tokens.length<4 || !said.endsWith(" "+tokens.slice(-2).join(" ")))return false;
+    }
+    const line=" "+said+" ";
+    if(line.includes(" "+normalized+" "))return true;
+    // Numbers, names and prices often get transcribed differently. A matching
+    // word pair plus another match can identify a fragment of a longer reply.
+    const echoed=new Set(said.split(" "));
     const overlap=tokens.filter(t=>echoed.has(t)).length;
-    return tokens.length>=3 && overlap/tokens.length>=.85 && (Boolean(speech)||overlap/Math.max(echoed.size,1)>=.7);
+    const pair=tokens.some((t,i)=>i>0 && line.includes(" "+tokens[i-1]+" "+t+" "));
+    return overlap>=3 && (overlap/tokens.length>=.7 || (pair && overlap/tokens.length>=.4));
   }
 
   function show(label,state,text=""){
@@ -52,20 +63,23 @@ function createVoice({send, busy, notify, ready}) {
     audio.setAttribute("aria-pressed",String(speaker));
     audio.querySelector("span").textContent=speaker?"Read aloud on":"Read aloud off";
   }
-  function quiet(){
+  function quiet(cancel=true){
     clearTimeout(speechTimer);
     if(!speech)return;
+    // A final result can arrive seconds after the audio that produced it.
+    // Retire the entire playback recognizer before changing back to input.
+    pause();
     speech.onend=speech.onerror=null;
     speech=null;
-    echoUntil=performance.now()+300;
-    synth.cancel();
+    micReadyAt=performance.now()+outputTailMs;
+    if(cancel)synth.cancel();
   }
   function pause(){
     clearTimeout(restart);
     const old=recognizer;
     recognizer=null;
     if(old){
-      old.onresult=old.onstart=old.onend=old.onerror=old.onspeechstart=null;
+      old.onresult=old.onstart=old.onend=old.onerror=null;
       try{old.abort();}catch{/* Browser already ended it. */}
     }
   }
@@ -90,7 +104,7 @@ function createVoice({send, busy, notify, ready}) {
     if(!active||busy()||recognizer||(speech&&!playbackRecognition))return;
     if(document.hidden||document.querySelector("dialog[open]"))return stop();
     if(!speech)show("Getting ready","wait");
-    restart=setTimeout(listen,delay);
+    restart=setTimeout(listen,speech?delay:Math.max(delay,micReadyAt-performance.now()));
   }
   function listen(){
     if(!active||busy()||recognizer||(speech&&!playbackRecognition))return;
@@ -109,7 +123,6 @@ function createVoice({send, busy, notify, ready}) {
         if(speech)playbackStatus();
         else show("Listening","listen");
       };
-      rec.onspeechstart=()=>{if(rec===recognizer&&speech)rec.heardDuringPlayback=true;};
       rec.onresult=event=>{
         if(rec!==recognizer||!active||busy())return;
         const results=Array.from(event.results);
@@ -118,14 +131,22 @@ function createVoice({send, busy, notify, ready}) {
         if(normalized)rec.hadResult=true;
         if(!normalized||filler.test(normalized))return;
         const during=Boolean(speech);
-        if(during)rec.heardDuringPlayback=true;
         const final=results.every(item=>item.isFinal);
         const confidence=results[results.length-1]?.[0]?.confidence;
         const uncertain=typeof confidence==="number"&&confidence>0&&confidence<.6;
         // Never treat Genie's speech as a user instruction. For barge-in, a
         // distinct actionable final transcript is required, not just a sound.
-        if((during||performance.now()<echoUntil)&&isEcho(normalized))return;
-        if(checkout&&rec.heardDuringPlayback&&approval.test(normalized))return;
+        if((during||performance.now()<micReadyAt+echoWindowMs)&&isEcho(normalized)){
+          // Once the speakers leak back into this mic, take turns for the
+          // rest of this session. Do not keep reopening it over every reply.
+          if(normalized.includes(" ") && (final || normalized.split(" ").length>=4)){
+            playbackRecognition=false;
+            pause();
+            if(during)playbackStatus();
+            else resume();
+          }
+          return;
+        }
         if(during){
           if(!final||uncertain||(!command.test(normalized)&&!shortCommand.test(normalized)&&!endVoice.test(normalized)))return;
           // A checkout approval must be a fresh utterance after the summary.
@@ -224,6 +245,7 @@ function createVoice({send, busy, notify, ready}) {
     if(result.restaurants?.length)pending="Say a restaurant name or number";
     if(active)armIdle();
     if(!speaker||!synth||document.hidden)return resume();
+    pause();
     quiet();
     let line=result.text.replace(/₹([\d,]+)/g,"$1 rupees");
     if(result.kind==="switch")line=line.replace(/keep both carts/gi,"have separate baskets at both restaurants");
@@ -249,36 +271,21 @@ function createVoice({send, busy, notify, ready}) {
     }
     const utterance=new SpeechSynthesisUtterance(line);
     speech=utterance;
-    echoText=line;
-    echoUntil=Infinity;
+    echoText=echoWords(line);
     utterance.lang="en-IN";
     utterance.rate=1.12;
     if(active)playbackStatus();
-    function end(){
+    function end(cancel=false){
       if(speech!==utterance)return;
-      speech=null;
-      echoUntil=performance.now()+300;
-      clearTimeout(speechTimer);
-      // Keep the existing mic warm: no new recognition startup in the normal case.
+      quiet(cancel);
       failures=0;
-      if(checkout&&recognizer?.heardDuringPlayback)pause();
-      if(active&&recognizer)show("Listening","listen");
-      else resume();
+      resume();
     }
-    utterance.onend=end;
-    utterance.onerror=()=>{
-      if(speech!==utterance)return;
-      end();
-    };
-    speechTimer=setTimeout(()=>{
-      quiet();
-      if(checkout&&recognizer?.heardDuringPlayback)pause();
-      if(active&&recognizer)show("Listening","listen");
-      else resume();
-    },Math.min(45000,3000+line.length*95));
+    utterance.onend=utterance.onerror=()=>end();
+    speechTimer=setTimeout(()=>end(true),Math.min(45000,3000+line.length*95));
     try{
       synth.speak(utterance);
-      if(active&&playbackRecognition)listen();
+      if(speech===utterance&&active&&playbackRecognition)listen();
     }catch{utterance.onerror();}
   }
   mic.onclick=()=>{
@@ -294,17 +301,16 @@ function createVoice({send, busy, notify, ready}) {
     failures=networkFailures=0;
     armIdle();
     show("Getting ready","wait");
-    listen();
+    if(performance.now()<micReadyAt)resume();
+    else listen();
   };
   audio.onclick=()=>{
     if(!synth)return notify("Read aloud isn't supported here.");
     audioChosen=true;
     setSpeaker(!speaker);
-    if(!speaker){
+    if(!speaker&&speech){
       quiet();
-      if(checkout&&recognizer?.heardDuringPlayback)pause();
-      if(active&&recognizer)show("Listening","listen");
-      else resume();
+      resume();
     }
   };
   prompt.addEventListener("focus",()=>{if(active)stop();});

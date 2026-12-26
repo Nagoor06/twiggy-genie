@@ -410,14 +410,12 @@ def check_interrupt_and_carts(browser,url):
     expect(page.locator("#voice-hint")).to_have_text("Speak a new command to interrupt")
     assert page.evaluate("reading!==null && listening!==null")
     original=page.evaluate("reading.text")
-    # Tiny sound/interim noise, low-confidence transcription and an echo never cut in.
+    # Tiny sounds, interim noise and low-confidence transcription never cut in.
     page.evaluate("say('uh',false)")
     assert page.evaluate("reading.text") == original
     page.evaluate("say('um')")
     page.wait_for_function("() => listening !== null")
     page.evaluate("say('more option',true,.2)")
-    page.wait_for_function("() => listening !== null")
-    page.evaluate("say(reading.text)")
     page.wait_for_function("() => listening !== null")
     assert page.evaluate("reading.text") == original
     expect(page.locator(".bubble")).to_have_count(1)
@@ -465,6 +463,45 @@ def check_interrupt_and_carts(browser,url):
     assert not errors,errors
     page.close()
     print("Transcript interruption, noise rejection and microphone recovery passed. Hyderabad comparison, edits and switch passed, no order.",flush=True)
+
+
+def check_playback_feedback(browser,url):
+    page,errors=new_page(browser,url,390,844,SPEECH)
+    sent=[]
+    def record(request):
+        if request.method=="POST" and request.url.endswith("/api/chat"):
+            sent.append(request.post_data_json["message"])
+    page.on("request",record)
+    state=page.locator("#voice-state")
+    page.locator("#mic").click()
+    expect(state).to_have_text("Listening")
+    page.evaluate("say('Show me options')")
+    expect(state).to_have_text("Speaking",timeout=12000)
+    # Some engines report no speechstart and deliver the final after synthesis.
+    page.evaluate("""() => {
+        const callback=listening.onresult, ended=listening.onend;
+        const result=[{transcript:reading.text,confidence:.99}];
+        result.isFinal=true;
+        window.deliverLate=()=>{callback({results:[result]});ended();};
+        readDone();
+    }""")
+    expect(state).to_have_text("Listening")
+    page.evaluate("deliverLate()")
+    page.evaluate("say('the second one')")
+    expect(state).to_have_text("Speaking",timeout=12000)
+    expect(page.locator(".receipt")).to_have_count(1)
+    page.evaluate("say(reading.text)")
+    assert page.evaluate("reading !== null && listening === null")
+    page.evaluate("readDone()")
+    expect(state).to_have_text("Listening")
+    page.evaluate("say('Not now')")
+    expect(state).to_have_text("Speaking",timeout=12000)
+    assert page.evaluate("reading !== null && listening === null && !overlap")
+    assert sent==["Show me options","the second one","Not now"], sent
+    assert page.request.get(url.rstrip("/")+"/api/orders").json()==[]
+    assert not errors,errors
+    page.close()
+    print("Playback echo and late results sent no chat requests. Fresh choices and decline passed.",flush=True)
 
 
 def check_chat_shortcuts_and_checkout(browser,url):
@@ -559,6 +596,7 @@ def check_voice_checkout(browser,url):
 def main():
     with running(TWIGGY_STEP_SECONDS="0.65") as client, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
+        check_playback_feedback(browser,str(client.base_url))
         check_voice_checkout(browser,str(client.base_url))
         check_chat_shortcuts_and_checkout(browser,str(client.base_url))
         check_interrupt_and_carts(browser,str(client.base_url))

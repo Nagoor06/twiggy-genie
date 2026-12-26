@@ -36,7 +36,12 @@ function harness() {
     if(final){if(rec===r)rec=null;end?.();}
   }
   function reply(result){busy=false;voice.reply(result);}
-  function done(){const u=speech;speech=null;u.onend();}
+  async function done(){
+    const u=speech;speech=null;u.onend();
+    assert.equal(rec,null,"retire the playback mic before listening");
+    await settle(250);now+=250;
+    assert.ok(rec,"listening resumes automatically");
+  }
   return {voice,el,say,reply,done,calls,notices,get rec(){return rec;},get speech(){return speech;},get started(){return started;},
     start:()=>el("#mic").onclick(),stop:()=>voice.stop()};
 }
@@ -54,27 +59,32 @@ test("Only recognized final commands barge in; echo, noise and interim hypothese
     assert.equal(h.speech,spoken);
     h.say("change my city",true,.2);await settle(120);
     assert.equal(h.speech,spoken);
-    h.say(spoken.text);await settle(250);
-    assert.equal(h.speech,spoken);
     assert.deepEqual(h.calls,["Show restaurants"]);
     h.say("Show only spicy dishes");assert.equal(h.speech,null);
     assert.deepEqual(h.calls,["Show restaurants","Show only spicy dishes"]);
+    h.reply({kind:"clarify",text:"Which spicy dish would you like?"});
+    const next=h.speech;
+    h.say(next.text,false);
+    assert.equal(h.speech,next);
+    assert.equal(h.rec,null);
+    await h.done();
+    assert.deepEqual(h.calls,["Show restaurants","Show only spicy dishes"]);
   }finally{h.stop();}
 });
-test("Two voice confirmation turns, immediate resume and no duplicates from late end events",async()=>{
+test("Two voice confirmation turns, automatic resume and no duplicates from late end events",async()=>{
   const h=harness();
   const cart={items:[{quantity:1,name:"Dosa"}],restaurant:{name:"Tiffin Express"},total:150};
   try{
     h.start();h.say("Order a dosa");
     h.reply({kind:"preview",text:"preview",cart});await settle();
     assert.match(h.speech.text,/Is that correct/);
-    h.done();assert.ok(h.rec);
+    await h.done();
     h.say("Yes please");assert.deepEqual(h.calls,["Order a dosa","Yes please"]);
     h.reply({kind:"voice_check",second:true,confirmation_step:2,text:"Final check",cart});await settle();
     assert.match(h.speech.text,/150 rupees/);assert.match(h.speech.text,/Shall I submit it/);
-    h.done();h.say("Yes place the order");
+    await h.done();h.say("Yes place the order");
     assert.deepEqual(h.calls,["Order a dosa","Yes please","Yes place the order"]);
-    h.reply({kind:"placed",text:"Order placed"});await settle();h.done();
+    h.reply({kind:"placed",text:"Order placed"});await h.done();
     assert.ok(h.rec);assert.equal(h.el("#voice-state").textContent,"Listening");
   }finally{h.stop();}
 });
@@ -85,7 +95,7 @@ test("Recover transient recognizer errors and fall back on devices with no duple
     await settle(300);assert.ok(h.rec);
     h.say("Show options");h.reply({kind:"clarify",text:"Which dish?"});await settle();
     h.rec.onerror({error:"audio-capture"});assert.equal(h.rec,null);
-    assert.ok(h.speech);h.done();await settle();assert.ok(h.rec);
+    assert.ok(h.speech);await h.done();
     h.say("stop listening");assert.equal(h.rec,null);assert.equal(h.el("#voice-bar").hidden,true);
   }finally{h.stop();}
 });
@@ -103,7 +113,7 @@ test("Accept a quick reply that repeats a short choice after speech ends", async
   try{
     h.start();h.say("Show choices");
     h.reply({kind:"clarify",text:"Do you want to keep both carts?"});await settle();
-    h.done();h.say("keep both carts");
+    await h.done();h.say("keep both carts");
     assert.deepEqual(h.calls,["Show choices","keep both carts"]);
   }finally{h.stop();}
 });
