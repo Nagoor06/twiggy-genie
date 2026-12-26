@@ -84,12 +84,97 @@ function notify(err) {
   clearTimeout(timer);
   timer=setTimeout(()=>toast.hidden=true,5000);
 }
-async function api(path, body, method) {
-  const res=await fetch("/api/"+path,{method:method||(body?"POST":"GET"),
-    headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
-  const payload=await res.json();
-  if (!res.ok) throw Object.assign(new Error(payload.detail||"Please try again."),{status:res.status});
-  return payload;
+let connecting, needsLogin=false;
+const pauseMs=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function connectionNote(message, label, fn) {
+  const note=$("#network-note");
+  note.hidden=!message;
+  note.replaceChildren();
+  if(message)note.append(node("span",message));
+  if(label)note.append(button(label,fn,"plain"));
+}
+function signInAgain(){
+  $("#identity").textContent="Your sign-in expired. Sign in again to continue.";
+  $("#auth").hidden=false;
+  $("#logout").hidden=true;
+  $("#login-prefs").hidden=true;
+  modal($("#login"));
+}
+async function requestJSON(path, body, method) {
+  const verb=method || (body===undefined?"GET":"POST");
+  const attempts=verb==="GET"?3:1;
+  for(let i=0;i<attempts;i++){
+    const ctl=new AbortController();
+    const timer=setTimeout(()=>ctl.abort(),i===0&&verb==="GET"?15000:30000);
+    try{
+      const response=await fetch("/api/"+path,{
+        method:verb, signal:ctl.signal, cache:"no-store", credentials:"same-origin",
+        headers:body===undefined?{}:{"Content-Type":"application/json"},
+        body:body===undefined?undefined:JSON.stringify(body)
+      });
+      const isJSON=(response.headers.get("content-type")||"").includes("application/json");
+      const value=isJSON?await response.json():null;
+      if(response.ok && value!==null)return value;
+      const retryable=response.status>=500||response.status===408||(response.ok&&!isJSON);
+      throw Object.assign(new Error(retryable?"The server is waking up or temporarily unavailable.":
+        (typeof value?.detail==="string"?value.detail:"The request failed. Please try again.")),
+        {status:response.status,retryable});
+    }catch(error){
+      if(error.retryable===false)throw error;
+      if(i+1===attempts || !navigator.onLine)
+        throw new Error(!navigator.onLine?"You’re offline. Check your connection.":verb==="GET"?
+          "Couldn’t reach Twiggy. Try again.":"Connection interrupted. Check your cart and orders before retrying.");
+    }finally{clearTimeout(timer);}
+    await pauseMs(650*(i+1));
+  }
+}
+function connect(){
+  if(connecting)return connecting;
+  const wasConnected=Boolean(data);
+  const delayed=setTimeout(()=>connectionNote("Connecting to Twiggy… The first visit can take a minute."),1200);
+  connecting=(async()=>{
+    let current=await requestJSON("session");
+    const fresh=!current.active;
+    if(fresh && data?.email){
+      needsLogin=true;
+      voice.clear();
+      disableActions();
+      throw new Error("Your sign-in expired.");
+    }
+    if(fresh){
+      await requestJSON("auth/guest", data?.profile?{profile:data.profile}:{});
+      current=await requestJSON("session");
+      if(!current.active)throw new Error("Allow cookies for Twiggy and open the demo in your browser.");
+    }
+    needsLogin=false;
+    data=current.account;
+    renderCart(current.cart);
+    profile();
+    connectionNote();
+    if(wasConnected&&fresh){
+      voice.clear();
+      disableActions();
+      for(const stream of watchers.values())stream.close();
+      watchers.clear();
+      document.querySelectorAll(".live").forEach(el=>el.textContent="Tracking ended with the previous demo session.");
+      notify("New guest session. Preferences restored. Your previous cart and orders expired.");
+    }
+  })().catch(err=>{
+    $("#connected").textContent="Disconnected";
+    connectionNote(err.message,needsLogin?"Sign in":"Retry",needsLogin?signInAgain:boot);
+    throw err;
+  }).finally(()=>{clearTimeout(delayed);connecting=null;});
+  return connecting;
+}
+async function api(path, body, method){
+  try{return await requestJSON(path,body,method);}
+  catch(error){
+    if(error.status!==401 || path.startsWith("auth/"))throw error;
+    await connect();
+    // Only replay reads. An expired request to modify a cart or order needs a new user action.
+    if(body!==undefined || (method && method!=="GET"))throw new Error("Session refreshed. Please review your cart before retrying.");
+    return requestJSON(path);
+  }
 }
 function profile() {
   const p=data.profile;
@@ -151,18 +236,18 @@ function renderCart(c) {
 }
 async function refresh(){renderCart(await api("cart"));}
 async function boot(){
-  try {data=await api("profile");}
-  catch(err){
-    if(err.status!==401)throw err;
-    await api("auth/guest",{});
-    data=await api("profile");
+  try{
+    await connect();
+  }catch(err){
+    if(!data)discover.failure(err);
+    return;
   }
-  await refresh();
-  profile();
   discover.load();
-  for(const order of await api("orders")){
-    if(!["CANCELLED","DELIVERED"].includes(order.status))watch(order);
-  }
+  try{
+    for(const order of await api("orders")){
+      if(!["CANCELLED","DELIVERED"].includes(order.status))watch(order);
+    }
+  }catch{notify("Order history is unavailable. You can still browse menus.");}
 }
 function openCart() {
   if (!smallScreen.matches || sheet.open) return;
@@ -206,6 +291,8 @@ $("#settings").onsubmit=async e=>{
   } catch(err){notify(err);}
 };
 $("#account").onclick=()=>{
+  if(needsLogin)return signInAgain();
+  $("#login-prefs").hidden=false;
   if(!data)return notify("Still connecting. Try again shortly.");
   $("#identity").textContent=data.email||"You’re ordering as a guest. Sign in to load your saved profile, or create an account to save these preferences. Guest orders stay separate.";
   $("#auth").hidden=!!data.email; $("#logout").hidden=!data.email;
@@ -342,7 +429,7 @@ function finish(answer, data) {
     actions.append(button("Edit preferences",()=>$(".mobile-prefs").click()),button("New chat",()=>$("#new").click()));
   } else if(data.kind==="restaurants"){
     const shops=node("div",undefined,"places");
-    shops.append(...data.restaurants.slice(0,3).map(discover.card));
+    shops.append(...data.restaurants.slice(0,3).map(r=>discover.card(r)));
     answer.append(shops);
     actions.append(button("All restaurants",discover.openList));
   } else if(data.kind==="kept" || data.kind==="declined" || data.kind==="blocked"){
@@ -373,6 +460,7 @@ function finish(answer, data) {
 async function send(raw, fromVoice=false, visibleText=""){
   const message=raw.trim();
   if(!message)return;
+  if(needsLogin)return signInAgain();
   if(busy)return notify("Genie is finishing the last request.");
   if(!data||!cart)return notify("Still connecting. Try again shortly.");
   busy=true;
@@ -398,16 +486,24 @@ async function send(raw, fromVoice=false, visibleText=""){
   messages.append(bubble,reply);
   scrollEnd();
   let result;
+  const ctl=new AbortController();
+  const deadline=setTimeout(()=>ctl.abort(),75000);
   try{
-    const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},
+    const response=await fetch("/api/chat",{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json"},
       body:JSON.stringify({message,voice:fromVoice})});
-    if(!response.ok)throw new Error(response.status===401?"Session expired. Refresh to start again.":"Couldn’t send that request. Try again.");
-    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+    if(response.status===401){
+      await connect();
+      if(!fromVoice&&!input.value)input.value=message;
+      throw new Error("Session refreshed. Check your cart, then send your request again.");
+    }
+    if(!response.ok || !(response.headers.get("content-type")||"").includes("text/event-stream"))
+      throw new Error("Genie couldn’t finish. Check your cart and orders before retrying.");
+    const reader=response.body.getReader(), decoder=new TextDecoder();
     let buffer="";
     while(true){
       const {value,done}=await reader.read();
       if(done)break;
-      buffer+=value;
+      buffer+=decoder.decode(value,{stream:true});
       const chunks=buffer.split("\n\n");buffer=chunks.pop();
       for(const event of chunks){
         const [header, content]=event.split("\n"), type=header.slice(7), payload=JSON.parse(content.slice(6));
@@ -434,14 +530,13 @@ async function send(raw, fromVoice=false, visibleText=""){
     if(!result)throw new Error("Stream ended early. Check your orders before retrying.");
   }catch(err){
     progress.hidden=true;
-    output.textContent=err instanceof TypeError?"Connection interrupted. Check Orders before retrying.":err.message;
-    if(!result && err.message.startsWith("Session expired"))
-      answer.append(button("Refresh",()=>location.reload(),"secondary"));
+    output.textContent=err instanceof TypeError||err.name==="AbortError"?"Connection interrupted. Check Orders before retrying.":err.message;
   }finally{
+    clearTimeout(deadline);
     if(result?.kind==="profile"){
       try{data=await api("profile");profile();discover.load();}catch(e){notify(e);}
     }
-    await refresh().catch(notify);
+    if(!needsLogin)await refresh().catch(notify);
     busy=false;
     answer.querySelectorAll("button").forEach(el=>el.disabled=false);
     $("#send").disabled=false;
@@ -470,5 +565,9 @@ $("#new").onclick=async()=>{
     if(!smallScreen.matches)$("#prompt").focus();
   }catch(err){notify(err);}
 };
-window.addEventListener("focus",()=>{if(data&&!busy)refresh().catch(notify);});
-boot().catch(()=>{ $("#connected").textContent="Offline"; notify("Couldn’t connect to Genie. Refresh to retry."); });
+window.addEventListener("focus",()=>{
+  if(data&&!busy&&!connecting&&!needsLogin)refresh().catch(notify);
+});
+window.addEventListener("online",()=>{if(!busy&&!needsLogin)boot();});
+window.addEventListener("offline",()=>connectionNote("You’re offline.","Retry",boot));
+boot();

@@ -8,7 +8,7 @@ Order from a seeded food catalogue through an MCP client or a streaming web chat
 
 [Open Twiggy Genie](https://twiggy-genie-nagoor06.onrender.com/) · [Restaurants](https://twiggy-genie-nagoor06.onrender.com/#restaurants) · [API docs](https://twiggy-genie-nagoor06.onrender.com/docs) · [Health](https://twiggy-genie-nagoor06.onrender.com/health) · [Live checks](https://github.com/Nagoor06/twiggy-genie/actions/workflows/live-demo.yml)
 
-No sign-up is required. Use **Restaurants** to browse open restaurants in your chosen city, filter by cuisine or search by name. Sort by rating, fastest available delivery or lowest starting price. Each menu shows dishes allowed by your saved diet, allergen exclusions and budget. The ETA on a restaurant card is for its quickest eligible dish. These are simulated restaurants from the provided seed.
+No sign-up is required. Use **Restaurants** to browse open restaurants in your chosen city, filter by cuisine or search by name. Filter for vegetarian food, ₹300 or less, 4+ stars or delivery in 30 minutes. Sort by rating, fastest available delivery or lowest starting price. Open a restaurant, search within its menu and choose a variant to compare price, ETA, spice and allergen labels before adding it. Each menu shows dishes allowed by your saved diet, allergen exclusions and budget. The ETA on a restaurant card is for its quickest eligible dish. These are simulated restaurants from the provided seed.
 
 Try **Talk to Genie** or type “Update my preferences to non-vegetarian” and then “Show me the options”. The first updates your diet without adding food. The second shows numbered choices across restaurants. Try “More options”, “Cheapest first”, “the second one” or “Show me available restaurants”. After a restaurant list, “open the second restaurant” shows dishes. Say “keep cart” to decline a switch. “Replace cart” changes the basket only. A fresh checkout confirmation is still necessary.
 
@@ -22,7 +22,7 @@ Choose **Spicy & bold** and open **How Genie helped** to see a short summary of 
 
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/Nagoor06/twiggy-genie) uses the public source on the default branch. Review the free Docker web service before creating it. For a fork, replace the repository URL in this link. The server automatically accepts the exact hostname Render assigns and uses secure cookies. No API key is required.
 
-This demo uses temporary SQLite storage. Accounts, carts and orders reset on sleep, restart or redeployment. Use synthetic details only. The first request after idle time can be slow. For durable accounts attach a persistent volume and set `TWIGGY_DB` to a writable file there. Automatic redeploys are off. After later changes deploy the latest commit from the dashboard.
+This demo uses temporary SQLite storage. Accounts, carts and orders reset on sleep, restart or redeployment. Use synthetic details only. The first request after idle time can be slow. Keep the tab open while it connects. If a menu fails to load, use **Retry this menu**. After an interrupted checkout, check the cart and order history before trying again. For durable accounts attach a persistent volume and set `TWIGGY_DB` to a writable file there. Automatic redeploys are off. After later changes deploy the latest commit from the dashboard.
 
 Open the assigned HTTPS URL in a private window, try **Spicy & bold**, and inspect the preview before confirming a simulated order. The public MCP endpoint is the same origin with `/mcp` appended. Use the token instructions below or run `python mcp_demo.py --base https://YOUR_HOST` to test the deployed server end to end up to preview.
 
@@ -110,7 +110,7 @@ python -m unittest discover -v
 python evaluate.py
 ```
 
-Both commands start an isolated local HTTP server and temporary database. The 32 integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
+Both commands start an isolated local HTTP server and temporary database. The 34 integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
 
 The recorded run in [eval-results.json](eval-results.json) used the supplied 40 prompts, one fresh profile each. For each actual preview, the harness checks that no order exists before yes, then sends yes and verifies the committed order, amounts and empty cart. It independently checks the source labels, city, open flag, budget, profile and expected outcome. A clarification or refusal only passes when appropriate. The script exits nonzero on constraint violations.
 

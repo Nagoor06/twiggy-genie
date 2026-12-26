@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Annotated
@@ -53,6 +54,7 @@ async def protect(request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     if request.url.path == "/":
+        response.headers["Cache-Control"] = "no-cache"
         response.headers["Content-Security-Policy"] = ("default-src 'self'; object-src 'none'; "
                                                       "base-uri 'none'; frame-ancestors 'none'")
     if request.url.path.startswith(("/api/", "/mcp")):
@@ -115,9 +117,15 @@ def evaluation_token(profile: Profile):
     return {"token": store.register(profile)}
 
 
+class Guest(Model):
+    # An open tab can restore its preferences after a demo restart, never its cart or identity.
+    profile: Profile | None = None
+
+
 @app.post("/api/auth/guest")
-def guest(response: Response):
-    return session(response, store.register(Profile(budget=500)))
+def guest(response: Response, settings: Guest | None = None):
+    p = settings.profile if settings else None
+    return session(response, store.register(p or Profile(budget=500)))
 
 
 @app.post("/api/auth/signup")
@@ -143,6 +151,15 @@ def get_profile(uid: Identity):
         email = c.execute("SELECT email FROM users WHERE id=?", (uid,)).fetchone()[0]
         return {"profile": store.profile(c, uid), "email": email,
                 "cities": list(CENTRES), "known_allergens": sorted(ALLERGENS)}
+
+
+@app.get("/api/session", include_in_schema=False)
+def web_session(request: Request):
+    """An anonymous visitor gets no profile, order or cart data."""
+    uid = store.identify(credential(request))
+    if not uid:
+        return {"active": False}
+    return {"active": True, "account": get_profile(uid), "cart": shop.view(uid)}
 
 
 @app.put("/api/profile")
@@ -295,9 +312,25 @@ async def chat(body: Chat, request: Request, uid: Identity):
     return stream(generate())
 
 
+@app.head("/health", include_in_schema=False)
 @app.get("/health")
 def health():
+    try:
+        with store.transaction() as c:
+            c.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+    except sqlite3.Error:
+        return JSONResponse({"status": "unavailable"}, 503)
     return {"status": "ok"}
+
+
+@app.api_route("/favicon.ico", methods=["HEAD", "GET"], include_in_schema=False)
+def favicon():
+    return FileResponse(STATIC / "genie.svg", media_type="image/svg+xml")
+
+
+@app.head("/", include_in_schema=False)
+def root_probe():
+    return Response(media_type="text/html")
 
 
 @app.get("/", include_in_schema=False)

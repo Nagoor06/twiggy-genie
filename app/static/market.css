@@ -64,13 +64,7 @@ nav .plain,#location,#account,.tabs button{color:var(--ink)}
 #cuisines button{flex:none;font-size:13px;background:white;border-radius:30px;padding:8px 15px;border:1px solid var(--line);min-height:40px}
 #cuisines button[aria-pressed=true]{background:var(--ink);color:white}
 #directory .section-line{margin-top:4px}
-.menu-top{display:flex;gap:14px;align-items:center;padding:16px;background:#ebe7ff;border-radius:24px}
-.menu-top .dish-art{width:92px;height:78px;background:transparent}
 .caption{font-size:14px;margin:16px 0}
-.menu-pick{width:100%;background:white;text-align:left;min-height:85px;padding:13px 18px;gap:14px;border-radius:16px;margin-bottom:8px;border:1px solid var(--line)}
-.menu-pick span{margin-right:auto}
-.menu-pick small{font-weight:400;font-size:13px;display:block;color:var(--soft)}
-.menu-pick b{flex-shrink:0;color:var(--dark)}
 #browse-empty{margin:0 auto 24px;background:#eeebff;color:var(--dark)}
 #empty{padding-bottom:12px}
 #prefs{background:#faf9ff}
@@ -101,7 +95,7 @@ nav .plain,#location,#account,.tabs button{color:var(--ink)}
 .receipt small{color:var(--soft);font-size:12px}
 .dish-art.dosa{background:#dfefd8}
 .dish-art.curry{background:#fff0d3}
-.cover .dish-art,.menu-top .dish-art{background:none!important}
+.cover .dish-art{background:none!important}
 .picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
 .option{position:relative;border-color:#e1dbf2;background:#faf9fe;gap:8px;justify-content:start;flex-wrap:wrap;margin:0;align-content:center;border-radius:16px;padding:12px}
 .ordinal{position:absolute;top:5px;left:5px;width:20px;border-radius:50%;font:700 12px/20px DM;text-align:center;background:#322662;color:white}
@@ -174,11 +168,6 @@ nav .plain,#location,#account,.tabs button{color:var(--ink)}
   .filters input,.filters select{padding:8px;font-size:16px}
   .filters select{width:34%;font-size:14px}
   #cuisines button{padding:7px 11px}
-  .menu-top{gap:9px;padding:12px}
-  .menu-top .dish-art{width:66px;height:64px}
-  .menu-pick{font-size:14px;padding:10px;gap:8px}
-  .menu-pick small{font-size:12px}
-  .menu-pick .dish-art{width:42px;height:42px}
   .reply{gap:0}
   .reply img{display:none}
   .answer{width:100%;border-radius:6px 20px 20px}
@@ -200,7 +189,6 @@ nav .plain,#location,#account,.tabs button{color:var(--ink)}
   .ideas{gap:4px}
   .ideas button{font-size:11px;padding-inline:1px}
   #nearby .place{flex-basis:52%}
-  .menu-pick .dish-art{display:none}
   .answer{padding:11px}
 }
 @media(max-width:600px) and (max-height:700px){
@@ -247,3 +235,54 @@ nav .plain,#location,#account,.tabs button{color:var(--ink)}
   .section-line button{min-height:36px}
 }
 .compact #timeline{padding-block:5px}
+/* Directory filters and a restaurant menu with one card per dish. */
+#network-note{background:#fff2d0;color:#5b4316;display:flex;align-items:center;justify-content:center;gap:12px;flex:none;font-size:14px;padding:8px 14px}
+#network-note button{border-radius:12px;min-height:40px;padding:5px 12px;background:white;color:var(--dark);flex-shrink:0}
+.quick-filters{display:flex;gap:7px;padding:6px 3px;overflow-x:auto;scrollbar-width:thin}
+.quick-filters button{border:1px solid #e1dcee;border-radius:10px;background:white;flex:none;min-height:38px;padding:6px 13px;font-size:13px}
+.quick-filters button[aria-pressed=true]{background:#e9e4ff;color:#4325ac;border-color:#9b87f4}
+#nearby .no-results,.no-results{grid-column:1/-1;width:100%;text-align:center}
+.no-results .secondary{max-width:260px}
+#explore{overflow-wrap:anywhere}
+.menu-bar,.menu-heading,.dish-head,.dish-footer,.menu-top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.menu-bar{position:sticky;top:-20px;background:#f8f7fe;z-index:2;padding:8px 0 12px}
+.menu-bar #back{flex:none;font-size:15px;min-height:44px}
+#menu-search{max-width:310px;width:54%;min-width:0;min-height:44px;margin:0;border-radius:15px;border-color:#ded9ee;font-size:16px;padding:8px 13px}
+.menu-top{background:radial-gradient(circle at 90% 80%,#fff2 0 16%,transparent 16.2% 20%,#ffffff18 20.2% 24%,transparent 24.2%),linear-gradient(110deg,#2c1b64,#6647d3);border-radius:24px;padding:22px 28px;color:white}
+.menu-top small{color:#e1dafe;font-size:14px}
+#explore .menu-top h2{letter-spacing:-.05em;font-size:clamp(24px,3vw,36px);margin:3px 0 6px;line-height:1.1}
+.menu-top p{color:#fff1b6;font-size:14px;font-weight:700}
+.menu-top .dish-art{width:120px;height:94px;flex:none;background:none;filter:drop-shadow(0 8px 7px #1b114f35)}
+.menu-heading{margin:17px 0 12px}
+.menu-heading b{font-size:18px;letter-spacing:-.45px}
+.menu-heading span,.caption{font-size:13px;color:var(--soft)}
+#dish-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));gap:14px;align-items:stretch}
+.dish-card{display:flex;flex-direction:column;gap:10px;background:white;border-radius:20px;box-shadow:0 4px 16px #30196806;border:1px solid #e6e1f0;padding:17px;min-width:0;animation:rise .22s ease-out}
+.dish-head{justify-content:flex-start;gap:10px}
+.dish-head .dish-art{width:58px;height:54px;flex:none}
+.dish-card h3{line-height:1.25;font-size:17px;letter-spacing:-.45px;margin-bottom:3px}
+.dish-info small{display:block;font-size:12.5px;color:#5b536f}
+.dish-card .allergen-line{font-size:13px;color:#6e5463}
+.dish-card select,.single-portion{display:block;margin-top:auto;min-height:44px;max-width:100%;background:#faf9ff;border:1px solid #e6e1f0;border-radius:11px;padding:9px;font-size:15px}
+.single-portion{font-size:14px;color:var(--soft)}
+.dish-footer strong{font-size:20px;letter-spacing:-.5px}
+.menu-pick{background:var(--red);border-radius:13px;padding:9px 22px;min-width:95px;min-height:44px;color:white;font-size:15px}
+.menu-pick:hover:not(:disabled){background:var(--dark);color:white}
+@media(max-width:600px){
+  .menu-bar{top:-12px;gap:10px;padding:3px 0 10px}
+  .menu-bar #back{font-size:14px}
+  .menu-top{border-radius:20px;padding:17px;gap:4px}
+  .menu-top .dish-art{width:78px;height:70px}
+  .menu-top small,.menu-top p{font-size:12px}
+  .menu-heading{margin:12px 0 8px}
+  .menu-heading b{font-size:16px}
+  .menu-heading span{font-size:12px}
+  #dish-grid{gap:10px}
+  .dish-card{padding:13px;gap:8px}
+  .dish-card select{font-size:16px}
+  .dish-head .dish-art{width:50px;height:48px}
+  .quick-filters{gap:5px}
+  .quick-filters button{font-size:12px;padding:6px 9px}
+}
+@media(max-height:645px) and (max-width:600px){.menu-bar{top:-6px}}
+.compact .menu-bar{top:-5px}

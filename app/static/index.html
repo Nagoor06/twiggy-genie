@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#fffcf7">
   <title>Twiggy Genie · What's cooking?</title>
   <link rel="icon" href="/static/genie.svg">
-  <link rel="stylesheet" href="/static/style.css?v=4">
-  <link rel="stylesheet" href="/static/market.css?v=4">
-  <script defer src="/static/voice.js?v=4"></script>
-  <script defer src="/static/explore.js?v=4"></script>
-  <script defer src="/static/ui.js?v=4"></script>
+  <link rel="stylesheet" href="/static/style.css?v=5">
+  <link rel="stylesheet" href="/static/market.css?v=5">
+  <script defer src="/static/voice.js?v=5"></script>
+  <script defer src="/static/explore.js?v=5"></script>
+  <script defer src="/static/ui.js?v=5"></script>
 </head>
 <body>
 <header>
@@ -34,6 +34,7 @@
       <button data-page="places" aria-pressed="false"><i data-icon="store"></i>Restaurants</button>
       <button data-page="talk" aria-pressed="false"><i data-icon="sparkles"></i>Chat</button>
     </nav>
+    <div id="network-note" role="status" hidden></div>
     <div id="timeline">
       <div id="welcome">
         <section class="banner">
@@ -78,11 +79,19 @@
             </select>
           </div>
           <div id="cuisines"></div>
+          <div class="quick-filters" aria-label="Restaurant filters">
+            <button id="veg-only" aria-pressed="false">Veg only</button>
+            <button id="rating-filter" aria-pressed="false">★ 4.0+</button>
+            <button id="eta-filter" aria-pressed="false">≤ 30 min</button>
+            <button id="price-filter" aria-pressed="false">≤ ₹300</button>
+          </div>
           <div class="section-line"><strong id="matches" aria-live="polite"></strong><button data-edit class="plain">Preferences</button></div>
           <div class="places" id="places"></div>
         </div>
         <div id="menu-view" hidden>
-          <button id="back" class="plain">← All restaurants</button>
+          <div class="menu-bar"><button id="back" class="plain">← Restaurants</button>
+            <input type="search" id="menu-search" placeholder="Find a dish" aria-label="Search this menu">
+          </div>
           <div id="menu-list" aria-live="polite"></div>
         </div>
       </section>
@@ -157,7 +166,7 @@
 <dialog id="login" aria-label="My account">
   <h2>My account</h2>
   <p id="identity"></p>
-  <button class="secondary" data-edit>Delivery &amp; preferences</button>
+  <button id="login-prefs" class="secondary" data-edit>Delivery &amp; preferences</button>
   <form id="auth">
     <label>Email<input type="email" required name="email" autocomplete="email"></label>
     <label>Password<input type="password" required minlength="10" name="password" placeholder="At least 10 characters" autocomplete="current-password"></label>

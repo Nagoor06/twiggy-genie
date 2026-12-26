@@ -118,6 +118,8 @@ class BearerOnly:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
+            if scope["path"].rstrip("/") != "/mcp":
+                return await JSONResponse({"detail":"Not found"}, 404)(scope, receive, send)
             scheme, _, token = Headers(scope=scope).get("authorization", "").partition(" ")
             uid = store.identify(token) if scheme.lower() == "bearer" else None
             if not uid:

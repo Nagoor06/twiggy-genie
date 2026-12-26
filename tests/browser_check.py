@@ -217,10 +217,25 @@ def check_discovery(browser, url, sizes=(320,390,1440)):
         expect(food).to_be_visible(timeout=20000)
         visible_layout(page)
         capture(page,f"menu-{w}")
-        food.click()
+        names=page.locator(".dish-head h3").all_text_contents()
+        assert len(names)==len(set(names))
+        variant=page.locator(".dish-card select").first
+        if variant.count():
+            variant.select_option(index=1)
+            card=page.locator(".dish-card").filter(has=page.locator("select")).first
+            amount=card.locator(".dish-footer strong").text_content()
+            assert amount in variant.locator("option:checked").inner_text()
+            food=card.locator(".menu-pick")
+        else:
+            amount=page.locator(".dish-footer strong").first.text_content()
+        with page.expect_request("**/api/chat") as added:
+            food.click()
+        dish_id=added.value.post_data_json["message"].split()[-1]
         expect(page.locator(".receipt")).to_be_visible(timeout=25000)
+        expect(page.locator(".receipt")).to_contain_text(amount)
         expect(page.locator("#send")).to_be_enabled(timeout=15000)
         expect(page.locator("#count")).to_have_text("1")
+        assert page.request.get(url.rstrip("/")+"/api/cart").json()["items"][0]["id"]==dish_id
         page.locator('[data-page=places]').click()
         expect(page.locator("#directory")).to_be_visible()
         page.locator('[data-page=talk]').click()
@@ -307,9 +322,79 @@ def check_keyword_chat(browser, url):
     print("Keyword replay passed 13 turns. Original cart and budget preserved. No orders.")
 
 
+def check_recovery(browser,url):
+    """Fault injection is restricted to this isolated browser, never against the deployed service."""
+    page=browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+    errors=[]
+    page.on("pageerror",lambda exc:errors.append(str(exc)))
+    page.route("**/api/session",lambda route:route.fulfill(status=503,body="waking up"),times=1)
+    page.route("**/api/restaurants*",lambda route:route.fulfill(status=200,content_type="text/html",body="<h1>Starting</h1>"),times=1)
+    page.goto(url+"#restaurants")
+    expect(page.locator("#places .place").first).to_be_visible(timeout=12000)
+    page.locator("#rating-filter").click()
+    expect(page.locator("#rating-filter")).to_have_attribute("aria-pressed","true")
+    expect(page.locator("#places .place").first).to_be_visible()
+    assert all(float(s.split()[-1])>=4 for s in page.locator("#places .score").all_text_contents())
+    page.locator("#price-filter").click()
+    expect(page.locator("#places .place").first).to_be_visible()
+    page.context.clear_cookies()
+    page.route("**/menu",lambda route:route.fulfill(status=502,body="temporary"),times=1)
+    page.locator("#places .place").first.tap()
+    expect(page.locator(".menu-pick").first).to_be_visible(timeout=15000)
+    assert all(int(t.strip("₹").replace(",",""))<=300 for t in page.locator(".dish-footer strong").all_text_contents())
+    expect(page.locator("#mobile-budget")).to_have_text("₹500")
+    page.locator("#menu-search").fill("nonexistent-food")
+    expect(page.locator("#dish-grid .no-results")).to_be_visible()
+    page.get_by_role("button",name="Clear search").click()
+    expect(page.locator(".menu-pick").first).to_be_visible()
+    page.locator("#back").click()
+    page.route("**/menu",lambda route:route.abort(),times=3)
+    page.locator("#places .place").first.tap()
+    retry=page.get_by_role("button",name="Retry this menu")
+    expect(retry).to_be_visible(timeout=12000)
+    retry.click()
+    expect(page.locator(".menu-pick").first).to_be_visible()
+    calls=[]
+    def lost_write(route):
+        calls.append(route.request.method)
+        route.fulfill(status=503,body="Unavailable")
+    page.route("**/api/chat",lost_write)
+    page.locator(".menu-pick").first.tap()
+    expect(page.locator("#messages")).to_contain_text("Check your cart")
+    expect(page.locator("#send")).to_be_enabled()
+    assert calls==["POST"],calls
+    assert not errors,errors
+    page.close()
+    print("Recovery passed for a waking server, expired cookies, interrupted menus and no order replay.")
+
+
+def check_public_menus(browser,url):
+    page,errors=new_page(browser,url,390,844)
+    page.locator('[data-page=places]').click()
+    cards=page.locator("#places .place")
+    expect(cards.first).to_be_visible(timeout=25000)
+    count=cards.count()
+    assert count>=1
+    page.context.clear_cookies()  # Reopen the first menu from a tab with an expired guest session.
+    for i in range(count):
+        name=cards.nth(i).locator("strong").inner_text()
+        cards.nth(i).tap()
+        expect(page.locator(".menu-top h2")).to_have_text(name,timeout=25000)
+        expect(page.locator(".menu-pick").first).to_be_visible()
+        visible_layout(page)
+        expect(page.locator("#count")).to_have_text("0")
+        page.locator("#back").tap()
+        expect(cards).to_have_count(count)
+    assert not errors,errors
+    page.close()
+    print("Menus verified on mobile",count,flush=True)
+
+
 def main():
     with running(TWIGGY_STEP_SECONDS="0.65") as client, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
+        check_public_menus(browser,str(client.base_url))
+        check_recovery(browser,str(client.base_url))
         check_keyword_chat(browser,str(client.base_url))
         check_discovery(browser,str(client.base_url))
         check_screenshots(browser,str(client.base_url))

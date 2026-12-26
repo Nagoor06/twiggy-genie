@@ -69,6 +69,8 @@ Genie accepts only a small set of complete affirmative utterances in the pending
 
 ## Browsing and changing restaurants
 
+The web client checks /api/session before loading the directory. A missing session returns only an inactive flag. If an open guest tab has lost its cookie or the demo database has reset, one shared reconnect restores the guest's profile in a new session and invalidates old actions. A signed-in user is prompted to log in again on expiry in that tab. The client retries interrupted reads up to twice. It never automatically replays chat, checkout or cart writes. Public health checks use a database read, and only the /mcp route is handled by the MCP transport.
+
 The directory reads the signed-in catalogue and menus via the commerce API. Only open places with matching dishes appear. Chat queries use the same search through MCP. The browser displays cuisine art, ETA, ratings and INR amounts. Restaurant descriptions never enter the display or the controller.
 
 A profile command is routed before food extraction. An unknown preference opens the settings path. A cart remains untouched during discovery. Compare whole meal prices against the saved and active caps, even with a full cart. The dialogue stores the chosen option and cart revision if a switch is needed. Only an explicit replace command can commit that switch. The add_to_cart tool checks the revision, replaces the lines in a single transaction, validates the resulting basket and rolls it back if any check fails. It never places the order. Checkout still requires a fresh preview and separate consent.
