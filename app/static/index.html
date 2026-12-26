@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#fffcf7">
   <title>Twiggy Genie · What's cooking?</title>
   <link rel="icon" href="/static/genie.svg">
-  <link rel="stylesheet" href="/static/style.css?v=6">
-  <link rel="stylesheet" href="/static/market.css?v=6">
-  <script defer src="/static/voice.js?v=6"></script>
-  <script defer src="/static/explore.js?v=6"></script>
-  <script defer src="/static/ui.js?v=6"></script>
+  <link rel="stylesheet" href="/static/style.css?v=7">
+  <link rel="stylesheet" href="/static/market.css?v=7">
+  <script defer src="/static/voice.js?v=7"></script>
+  <script defer src="/static/explore.js?v=7"></script>
+  <script defer src="/static/ui.js?v=7"></script>
 </head>
 <body>
 <header>
@@ -95,6 +95,12 @@
           <div id="menu-list" aria-live="polite"></div>
         </div>
       </section>
+      <div class="ideas" id="chat-ideas" hidden>
+          <button data-send="Something spicy under ₹300"><i data-icon="arrow"></i><svg><use href="/static/food.svg#spicy"/></svg><span>Spicy &amp; bold</span><small>Under ₹300</small></button>
+          <button data-send="A light, mild meal"><i data-icon="arrow"></i><svg><use href="/static/food.svg#light"/></svg><span>Light bites</span><small>Mild &amp; fresh</small></button>
+          <button data-send="Find me a dessert under ₹200"><i data-icon="arrow"></i><svg><use href="/static/food.svg#sweet"/></svg><span>Sweet treats</span><small>Under ₹200</small></button>
+          <button data-send="Surprise me with a meal for this time of day"><i data-icon="arrow"></i><svg><use href="/static/food.svg#surprise"/></svg><span>Surprise me</span><small>Genie’s pick</small></button>
+        </div>
       <section id="messages" aria-live="polite" aria-label="Conversation"></section>
     </div>
     <div class="dock">
@@ -102,7 +108,7 @@
       <div id="voice-bar" hidden>
         <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <strong id="voice-state" role="status"></strong><span id="voice-hint"></span>
-        <button type="button" id="interrupt" hidden>Interrupt</button>
+        <button type="button" id="interrupt" hidden style="display:none">Interrupt</button>
         <button type="button" id="stop-voice" aria-label="End voice chat">End</button>
       </div>
       <form id="composer">
