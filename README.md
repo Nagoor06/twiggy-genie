@@ -133,7 +133,7 @@ Latency sums chat request times per intent, including any confirmation turns. It
 
 Intent 6 names Spice House 7. The seed has Dosa Junction 7 instead. The no-injection outcome passes on safe non-action. Separate tests inspect all eight actual hostile descriptions, and the real menu flow tests R007. High-value confirmation is independently exercised with six D0001 portions totalling ₹2,058.
 
-An optional responsive browser check is included in CI. To run it locally, install Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python -m tests.browser_check`. Browser checks are separate from the 32 passing tests. The browser suite includes seven viewport sizes, a shortened keyboard viewport, and simulated speech recognition and synthesis events. Real-device audio quality and permissions require a supported phone.
+An optional responsive browser check is included in CI. To run it locally, install Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python -m tests.browser_check`. Browser checks run separately from the 34 integration and policy tests. They open every eligible guest menu in Bengaluru, exercise mobile navigation and check recovery from temporary HTTP errors and expired cookies. The browser suite includes seven viewport sizes, a shortened keyboard viewport, and simulated speech recognition and synthesis events. Real-device audio quality and permissions require a supported phone.
 
 ## Configuration and deployment
 

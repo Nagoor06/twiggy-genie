@@ -202,6 +202,7 @@ def check_discovery(browser, url, sizes=(320,390,1440)):
         places=page.locator("#places .place")
         assert places.count()>2
         visible_layout(page)
+        expect(places.first.locator("strong")).to_be_in_viewport(ratio=0.99)
         capture(page,f"places-{w}")
         title=places.first.locator("strong").inner_text()
         page.locator("#find").fill("not a restaurant")
@@ -217,6 +218,7 @@ def check_discovery(browser, url, sizes=(320,390,1440)):
         expect(food).to_be_visible(timeout=20000)
         visible_layout(page)
         capture(page,f"menu-{w}")
+        expect(food).to_be_in_viewport(ratio=0.99)
         names=page.locator(".dish-head h3").all_text_contents()
         assert len(names)==len(set(names))
         variant=page.locator(".dish-card select").first

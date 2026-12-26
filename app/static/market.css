@@ -286,3 +286,29 @@ nav .plain,#location,#account,.tabs button{color:var(--ink)}
 }
 @media(max-height:645px) and (max-width:600px){.menu-bar{top:-6px}}
 .compact .menu-bar{top:-5px}
+/* Leave room for a whole restaurant row and a usable first Add button on short phones. */
+@media(max-width:600px) and (max-height:735px){
+  #timeline:has(#explore:not([hidden])) + .dock{padding-block:4px max(4px,env(safe-area-inset-bottom))}
+  #timeline:has(#explore:not([hidden])) + .dock #composer{padding-block:4px}
+  #timeline:has(#explore:not([hidden])) + .dock #voice-bar[hidden] ~ .under,
+  #timeline:has(#explore:not([hidden])) + .dock #cart-peek{display:none}
+  #directory .filters{margin-block:6px}
+  #directory .quick-filters{padding-block:3px}
+  #places{grid-template-columns:1fr}
+  #places .place{flex-direction:row}
+  #places .cover{width:30%;min-height:72px}
+  #places .cover .dish-art{height:69px;align-self:end}
+  #places .place-body{padding:9px 12px}
+  #places .place-body strong{font-size:15px}
+  #places .place-body small{font-size:12px}
+  #places .place .icon{display:block;bottom:11px}
+  .menu-bar{padding-block:0 5px}
+  .menu-top{padding:9px 14px;border-radius:16px}
+  #explore .menu-top h2{font-size:21px;margin-block:1px 2px}
+  .menu-top .dish-art{width:64px;height:54px}
+  .menu-heading{margin:6px 0}
+  .dish-card{padding:10px 12px;gap:5px}
+  .dish-head .dish-art{height:42px;width:44px}
+  .dish-info small{font-size:12px}
+  .dish-card h3{font-size:16px}
+}
