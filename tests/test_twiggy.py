@@ -471,3 +471,94 @@ class TwiggyTest(unittest.TestCase):
             for key in ["add_to_cart", "preview_order", "expected_revision", "confirmation_id",
                         "view_cart", "search_restaurants", "get_menu", "args", guest.cookies["twiggy"]]:
                 self.assertNotIn(key,stream.text)
+
+    def test_voice_hyderabad_no_accidental_repeat(self):
+        self.headers=token(self.client,diet="veg",budget=500)
+        first=self.voice("show me the restaurant")
+        self.assertEqual(first["kind"],"restaurants")
+        second=self.voice("more option")
+        third=self.voice("aur option")
+        ids=[r["id"] for group in (first,second,third) for r in group["restaurants"][:3]]
+        self.assertEqual(len(set(ids)),9)
+        value=self.voice("value")["restaurants"]
+        self.assertEqual(value[0]["min_price"],min(x["min_price"] for x in first["restaurants"]))
+        self.assertIn("amount",self.voice("update my budget value")["text"])
+        self.assertEqual(self.voice("1000")["settings"]["budget"],1000)
+        self.assertEqual(self.voice("make budget value 1,000")["settings"]["budget"],1000)
+        self.assertEqual(self.voice("change it to non veg biryani")["kind"],"diet_prompt")
+        self.voice("change preference to non vegetarian")
+        self.voice("change city to Hyderabad")
+        self.assertEqual(self.voice("add chicken biryani")["cart"]["total"],286)
+        self.voice("haunted from different restaurant")
+        menu=self.voice("Biryani hub")["options"]
+        self.assertEqual(menu[2]["restaurant_id"],"R070")
+        self.assertTrue(self.voice("number 3")["can_compare"])
+        chosen=self.voice("replace card")["cart"]
+        self.assertEqual(chosen["total"],270)
+        self.assertEqual(chosen["items"][0]["id"],menu[2]["id"])
+        for phrase in ["yeah I wanted from Biryani hub","I want it from Biryani hub"]:
+            result=self.voice(phrase)
+            self.assertTrue(all(d["restaurant_id"]=="R070" for d in result["options"]))
+            self.assertEqual(self.get("cart"),chosen)
+        for phrase in ["at place the order","continue ordering","the order place the order","review caught"]:
+            self.assertEqual(self.voice(phrase)["kind"],"preview")
+        self.assertEqual(self.voice("and city to a Bengaluru")["kind"],"profile_conflict")
+        self.assertEqual(self.get("cart"),chosen)
+        self.assertFalse(self.get("orders"))
+
+    def test_source_is_not_an_add(self):
+        self.headers=token(self.client,city="Hyderabad",diet="nonveg",budget=1000)
+        before=self.voice("add chicken biryani")["cart"]
+        for phrase in ["I want it from Biryani Hub","yeah I wanted from Biryani Hub",
+                       "add chicken biryani from Biryani Hub","add chicken from Biryani Zzz"]:
+            self.voice(phrase)
+            self.assertEqual(self.get("cart"),before)
+        self.assertFalse(self.get("orders"))
+
+    def test_two_carts_only_selected_one_can_checkout(self):
+        self.headers=token(self.client,city="Hyderabad",diet="nonveg",budget=1000)
+        initial=self.say("add chicken biryani")["cart"]
+        self.say("Biryani Hub")
+        self.say("number 3")
+        first=self.voice("Keep both carts")["cart"]
+        self.assertEqual(first["saved"]["items"],initial["items"])
+        self.assertEqual(first["total"],270)
+        self.assertEqual(first["saved"]["total"],286)
+        other_uid=token(self.client,city="Hyderabad",diet="nonveg",budget=1000)
+        self.assertIsNone(self.get("cart",headers=other_uid)["saved"])
+        old=self.post("orders/preview")["confirmation_id"]
+        dish=initial["items"][0]["id"]
+        self.post("cart",409,dish_id=dish,mode="set_saved",quantity=5,expected_revision=first["revision"])
+        self.assertEqual(self.get("cart"),first)
+        edited=self.post("cart",dish_id=dish,mode="set_saved",quantity=2,expected_revision=first["revision"])
+        self.assertEqual(edited["saved"]["total"],572)
+        self.assertEqual(edited["total"],270)
+        self.post("orders",409,confirmation_id=old)
+        self.post("cart",409,dish_id="",mode="activate_saved",expected_revision=first["revision"])
+        self.assertEqual(self.say("set budget to 500")["kind"],"profile_conflict")
+        self.assertEqual(self.say("make it two")["cart"]["total"],540)
+        self.assertIn("₹572",self.say("compare carts")["text"])
+        active=self.voice("switch carts")["cart"]
+        self.assertEqual(active["total"],572)
+        self.assertEqual(active["saved"]["total"],540)
+        self.assertFalse(self.get("orders"))
+        order=self.voice("confirm order")["order"]
+        self.assertEqual(order["total"],572)
+        self.assertNotIn("saved",order)
+        self.assertEqual(self.get("cart")["saved"]["total"],540)
+        self.assertEqual(self.get("cart")["budget"],1000)
+        self.assertEqual(self.voice("switch carts")["cart"]["total"],540)
+        self.assertEqual(len(self.get("orders")),1)
+
+    def test_safe_alternatives_and_portion_counts(self):
+        for city,food,budget,quantity in (("Pune","order 10 paneer biryanis",400,2),
+                                           ("Delhi","chicken biryani for two",800,2)):
+            self.headers=token(self.client,city=city,diet="veg" if city=="Pune" else "nonveg",budget=budget)
+            result=self.say(food)
+            self.assertIn("different dishes",result["text"])
+            self.assertEqual(result["portions"],quantity)
+            self.assertTrue(result["options"])
+            self.assertTrue(all(d["price"]*quantity<=budget for d in result["options"]))
+            self.assertFalse(self.get("cart")["items"])
+            self.assertEqual(self.say("option 1")["cart"]["items"][0]["quantity"],quantity)
+            self.assertFalse(self.get("orders"))

@@ -73,10 +73,15 @@ class Cart(Model):
     currency: Literal["INR"] = "INR"
 
 
+class Baskets(Cart):
+    """Only the active basket is included in a checkout or order."""
+    saved: Cart | None = None
+
+
 class Edit(Model):
     dish_id: str
     quantity: int = Field(1, ge=0, le=99, strict=True)
-    mode: Literal["add", "set", "swap", "clear", "replace_cart"] = "add"
+    mode: Literal["add", "set", "swap", "clear", "replace_cart", "compare", "activate_saved", "set_saved"] = "add"
     replace_dish_id: str | None = None
     expected_revision: int | None = None
     max_total: int | None = Field(None, ge=0)
@@ -86,9 +91,9 @@ class Edit(Model):
 
     @model_validator(mode="after")
     def valid(self):
-        if self.mode == "replace_cart" and self.expected_revision is None:
-            raise RuleError("Choose a replacement after reviewing your current cart.")
-        if not self.quantity and self.mode not in ("set", "clear"):
+        if self.mode in {"replace_cart","compare","activate_saved","set_saved"} and self.expected_revision is None:
+            raise RuleError("Review the latest cart before changing baskets.")
+        if not self.quantity and self.mode not in ("set", "clear", "set_saved"):
             raise RuleError("Quantity must be positive. Use set with zero to remove.")
         if self.mode == "swap" and not self.replace_dish_id:
             raise RuleError("A swap needs replace_dish_id.")
@@ -186,11 +191,13 @@ def search(uid, f: Filters) -> Results:
     return Results(restaurants=results[:f.limit])
 
 
-def snapshot(c, uid, guard: Edit | None = None) -> Cart:
+def snapshot(c, uid, guard: Edit | None = None, *, saved=False) -> Cart:
     p = store.profile(c, uid)
     revision = c.execute("SELECT revision FROM users WHERE id=?", (uid,)).fetchone()[0]
     lines, restaurant = [], None
-    for row in c.execute("SELECT * FROM cart WHERE uid=? ORDER BY rowid", (uid,)):
+    sql = ("SELECT * FROM saved_cart WHERE uid=? ORDER BY rowid" if saved else
+           "SELECT * FROM cart WHERE uid=? ORDER BY rowid")
+    for row in c.execute(sql, (uid,)):
         d = DISHES[row["dish"]]
         r = get_restaurant(d.restaurant_id, p)
         if not r.is_open:
@@ -215,23 +222,58 @@ def snapshot(c, uid, guard: Edit | None = None) -> Cart:
                 eta_minutes=eta, address=p.address, city=p.city)
 
 
-def view(uid) -> Cart:
+def baskets(c, uid, guard=None) -> Baskets:
+    editing_saved = guard and guard.mode == "set_saved"
+    current = snapshot(c, uid, None if editing_saved else guard)
+    saved = snapshot(c, uid, guard if editing_saved else None, saved=True)
+    if saved.restaurant and saved.restaurant == current.restaurant:
+        raise RuleError("That restaurant already has a cart. Switch carts to edit it.")
+    return Baskets(**current.model_dump(), saved=saved if saved.items else None)
+
+
+def view(uid) -> Baskets:
     with store.transaction() as c:
-        return snapshot(c, uid)
+        return baskets(c, uid)
 
 
-def edit(uid, op: Edit) -> Cart:
+def exchange(c, uid):
+    # Both halves run under the caller's writer lock. Validate before committing.
+    active = c.execute("SELECT * FROM cart WHERE uid=? ORDER BY rowid", (uid,)).fetchall()
+    c.execute("DELETE FROM cart WHERE uid=?", (uid,))
+    c.execute("INSERT INTO cart SELECT * FROM saved_cart WHERE uid=? ORDER BY rowid", (uid,))
+    c.execute("DELETE FROM saved_cart WHERE uid=?", (uid,))
+    c.executemany("INSERT INTO saved_cart VALUES(?,?,?)", active)
+
+
+def edit(uid, op: Edit) -> Baskets:
     with store.transaction(True) as c:
         if op.expected_revision is not None:
             rev = c.execute("SELECT revision FROM users WHERE id=?", (uid,)).fetchone()[0]
             if rev != op.expected_revision:
                 raise RuleError("Your cart changed. Please review it first.")
         did = op.dish_id.upper()
-        if op.mode == "clear":
+        if op.mode == "activate_saved":
+            if not snapshot(c, uid, saved=True).items:
+                raise RuleError("There is no second cart to switch to.")
+            exchange(c, uid)
+        elif op.mode == "set_saved":
+            result = (c.execute("UPDATE saved_cart SET quantity=? WHERE uid=? AND dish=?", (op.quantity, uid, did))
+                      if op.quantity else c.execute("DELETE FROM saved_cart WHERE uid=? AND dish=?", (uid, did)))
+            if not result.rowcount:
+                raise RuleError("That item is no longer in the second cart.")
+        elif op.mode == "clear":
             c.execute("DELETE FROM cart WHERE uid=?", (uid,))
         else:
             if did not in DISHES:
                 raise RuleError("Unknown dish.")
+            if op.mode == "compare":
+                active, other = snapshot(c, uid), snapshot(c, uid, saved=True)
+                rid = DISHES[did].restaurant_id
+                if not active.items or active.restaurant.id == rid:
+                    raise RuleError("Choose a different restaurant for the second cart.")
+                if other.items and other.restaurant.id != rid:
+                    raise RuleError("Two carts are open. Clear one before starting a third.")
+                exchange(c, uid)
             if op.mode == "replace_cart":
                 c.execute("DELETE FROM cart WHERE uid=?", (uid,))
             if op.mode == "swap":
@@ -250,7 +292,7 @@ def edit(uid, op: Edit) -> Cart:
                              DO UPDATE SET quantity=excluded.quantity""", (uid, did, qty))
         store.invalidate(c, uid)
         # Exceptions roll back every change, including the removal half of a swap.
-        return snapshot(c, uid, op)
+        return baskets(c, uid, op)
 
 
 def preview(uid, expected_revision=None) -> Preview:
@@ -333,4 +375,4 @@ def change_preference(uid, current, changes):
         if current != new:
             c.execute("UPDATE users SET profile=?,conversation='{}' WHERE id=?", (new.model_dump_json(), uid))
             store.invalidate(c, uid)
-        return new, snapshot(c, uid)
+        return new, baskets(c, uid)

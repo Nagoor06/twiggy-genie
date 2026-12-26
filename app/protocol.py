@@ -64,13 +64,15 @@ def get_menu(ctx: Context, restaurant_id: str) -> shop.Menu:
 @server.tool()
 def add_to_cart(
     ctx: Context, dish_id: str, quantity: Annotated[int, Field(strict=True, ge=0, le=99)] = 1,
-    mode: Literal["add", "set", "swap", "clear", "replace_cart"] = "add", replace_dish_id: str | None = None,
+    mode: Literal["add", "set", "swap", "clear", "replace_cart", "compare", "activate_saved", "set_saved"] = "add", replace_dish_id: str | None = None,
     expected_revision: int | None = None, max_total: int | None = None,
     max_eta_minutes: int | None = None, exclude_allergens: list[str] | None = None,
     diet: Diet | None = None,
-) -> shop.Cart:
+) -> shop.Baskets:
     """Add portions. Use set with 0 to remove, swap with replace_dish_id to substitute, or clear with empty dish_id.
     Use replace_cart only after explicit approval to replace all lines, with expected_revision.
+    With expected_revision, compare keeps the active cart and opens another restaurant's cart.
+    activate_saved with empty dish_id exchanges the carts. set_saved edits an existing saved line.
     Pass request-specific dietary exclusions, ETA and total INR limits. All changes invalidate previews.
     """
     return shop.edit(who(ctx), shop.Edit(
@@ -80,8 +82,8 @@ def add_to_cart(
 
 
 @server.tool()
-def view_cart(ctx: Context) -> shop.Cart:
-    """Read the current cart, revision, estimated delivery and profile budget in INR."""
+def view_cart(ctx: Context) -> shop.Baskets:
+    """Read the active cart, optional saved alternative, revision, ETA and per-order budget in INR."""
     return shop.view(who(ctx))
 
 

@@ -188,13 +188,13 @@ function profile() {
   $("#mobile-budget").textContent=money(p.budget);
   $(".mobile-prefs").setAttribute("aria-label", "Change preferences, " + p.city + ", " + $("#diet").textContent + ", " + money(p.budget));
 }
-function controls(d){
+function controls(d,saved=false){
   const step=node("div",undefined,"step");
   const change=async by=>{
     if(busy)return;
-    await api("cart",{mode:"set",dish_id:d.id,quantity:d.quantity+by,expected_revision:cart.revision});
+    const updated=await api("cart",{mode:saved?"set_saved":"set",dish_id:d.id,quantity:d.quantity+by,expected_revision:cart.revision});
     disableActions();
-    await refresh();
+    renderCart(updated);
   };
   const less=button("−",()=>change(-1)), more=button("+",()=>change(1));
   less.ariaLabel="Decrease "+d.name;
@@ -204,7 +204,8 @@ function controls(d){
 }
 function renderCart(c) {
   cart=c;
-  const count=c.items.reduce((n,d)=>n+d.quantity,0);
+  const activeCount=c.items.reduce((n,d)=>n+d.quantity,0);
+  const count=activeCount+(c.saved?.items||[]).reduce((n,d)=>n+d.quantity,0);
   const badge=$("#count");
   const changed=Number(badge.textContent)!==count;
   badge.textContent=count;
@@ -213,26 +214,44 @@ function renderCart(c) {
     badge.animate?.([{transform:"scale(.75)"},{transform:"scale(1.25)"},{transform:"scale(1)"}],{duration:300});
   }
   $("#cart-peek").hidden=!count;
-  $("#cart-peek span").textContent=count+(count===1?" item":" items")+" · "+money(c.total);
-  $("#total-items").textContent=count+" item"+(count===1?"":"s");
+  $("#cart-peek span").textContent=c.saved ?
+    (activeCount?"2 carts · "+money(c.total)+" / "+money(c.saved.total):"Saved cart · "+money(c.saved.total)):
+    count+(count===1?" item":" items")+" · "+money(c.total);
+  $("#total-items").textContent=activeCount&&c.saved?"2 carts":count+" item"+(count===1?"":"s");
   $("#empty").hidden=count>0;
   $("#browse-empty").hidden=count>0;
-  const box=$("#basket");
-  box.hidden=!count;
-  box.replaceChildren();
-  if (!count)return;
-  box.append(node("h3",c.restaurant.name),node("p",c.eta_minutes+" min · "+c.city));
-  c.items.forEach(d=>{
-    const line=node("div",undefined,"line");
-    line.append(node("b",d.name),node("small",money(d.price)+" each · Spice "+d.spice_level+"/5"));
-    const flex=node("div",undefined,"row");
-    flex.append(controls(d),node("b",money(d.subtotal)));
-    line.append(flex);
-    box.append(line);
-  });
-  box.append(row("Total",money(c.total),"sum"),node("p","Deliver to "+c.address),
-    button("Review order",()=>send("Preview order"),"primary"),
-    button("Clear cart",()=>send("Clear cart"),"secondary"));
+  for(const saved of [false,true]){
+    const basket=saved?c.saved:c;
+    const box=$(saved?"#other-basket":"#basket");
+    box.replaceChildren();
+    box.hidden=!basket?.items?.length;
+    if(box.hidden)continue;
+    if(c.saved)box.append(node("b",saved?"Saved cart":"Active cart","basket-label"));
+    box.append(node("h3",basket.restaurant.name),node("p",basket.eta_minutes+" min · "+basket.city));
+    basket.items.forEach(d=>{
+      const line=node("div",undefined,"line");
+      line.append(node("b",d.name),node("small",money(d.price)+" each · Spice "+d.spice_level+"/5"));
+      const flex=node("div",undefined,"row");
+      flex.append(controls(d,saved),node("b",money(d.subtotal)));
+      line.append(flex);
+      box.append(line);
+    });
+    box.append(row("Total",money(basket.total),"sum"),
+      node("small",money(basket.budget-basket.total)+" left for this order","left-for-order"));
+    if(saved){
+      if(activeCount)box.append(node("p",difference(c,basket),"comparison"));
+      box.append(button("Switch to this cart",()=>send("Switch carts"),"secondary"));
+    }else{
+      box.append(node("p","Deliver to "+c.address),
+        button("Review order",()=>send("Preview order"),"primary"),
+        button("Clear cart",()=>send("Clear cart"),"secondary"));
+    }
+  }
+}
+function difference(active, saved){
+  const cost=saved.total-active.total, minutes=saved.eta_minutes-active.eta_minutes;
+  return (cost?money(Math.abs(cost))+(cost<0?" less":" more"):"Same price")+" · "+
+    (minutes?Math.abs(minutes)+(minutes<0?" min faster":" min slower"):"Same ETA");
 }
 async function refresh(){renderCart(await api("cart"));}
 async function boot(){
@@ -392,7 +411,7 @@ function receipt(cart) {
   const meter=node("progress");
   meter.max=cart.budget;meter.value=cart.total;
   meter.setAttribute("aria-label","Budget used");
-  card.append(meter,node("small",money(cart.budget-cart.total)+" left in your "+money(cart.budget)+" budget"));
+  card.append(meter,node("small",money(cart.budget-cart.total)+" left under your "+money(cart.budget)+" per-order limit"));
   return card;
 }
 function finish(answer, data) {
@@ -421,6 +440,7 @@ function finish(answer, data) {
     offer("Show options","Show me the options");
     actions.append(button("Edit preferences",()=>$(".mobile-prefs").click()));
   } else if(data.kind==="switch"){
+    if(data.can_compare)offer("Keep both carts");
     offer("Replace cart");offer("Keep cart");
   } else if(data.kind==="profile_conflict"){
     offer("Review cart","Review order");offer("Clear cart");
@@ -431,6 +451,7 @@ function finish(answer, data) {
     const shops=node("div",undefined,"places");
     shops.append(...data.restaurants.slice(0,3).map(r=>discover.card(r)));
     answer.append(shops);
+    if(data.more)offer("More restaurants","More options");
     actions.append(button("All restaurants",discover.openList));
   } else if(data.kind==="kept" || data.kind==="declined" || data.kind==="blocked"){
     if(cart.items.length)offer("Review cart","Review order");
@@ -442,7 +463,7 @@ function finish(answer, data) {
   if(data.options){
     const grid=node("div",undefined,"picks");
     for(const [i,dish] of data.options.entries()){
-      const option=button("",()=>send("Add "+dish.id,false,"Choose "+dish.name),"option");
+      const option=button("",()=>send("Option "+(i+1),false,"Choose "+dish.name),"option");
       const detail=node("span",dish.name);
       detail.append(node("small",dish.restaurant),node("small",foodType(dish)+" · "+dish.eta_minutes+" min · ★ "+dish.rating));
       const price=money(dish.price*data.portions);
@@ -452,6 +473,15 @@ function finish(answer, data) {
     answer.append(grid);
     if(data.more)offer("More options");
     offer("Cheapest first");offer("Fastest first");
+  }
+  const active=data.cart||data.basket;
+  if(active?.saved && ["preview","placed","cart"].includes(data.kind)){
+    const saved=active.saved;
+    const comparison=node("div",undefined,"compare-note");
+    comparison.append(node("b","Saved · "+saved.restaurant.name),node("p",money(saved.total)+" · "+saved.eta_minutes+" min"));
+    if(active.items.length)comparison.append(node("small",difference(active,saved)));
+    answer.append(comparison);
+    offer("Switch carts");
   }
   if(actions.childElementCount)answer.append(actions);
   if(data.kind==="placed")watch(data.order);
@@ -519,7 +549,7 @@ async function send(raw, fromVoice=false, visibleText=""){
           progress.hidden=true;
           output.textContent=payload.text;
           finish(answer,payload);
-          // The cart refresh is part of this turn. Do not offer taps we would ignore.
+          // Enable actions when this turn has finished updating both carts.
           answer.querySelectorAll("button").forEach(el=>el.disabled=true);
           if(steps.childElementCount>1)answer.append(steps);
           result=payload;
@@ -534,9 +564,13 @@ async function send(raw, fromVoice=false, visibleText=""){
   }finally{
     clearTimeout(deadline);
     if(result?.kind==="profile"){
-      try{data=await api("profile");profile();discover.load();}catch(e){notify(e);}
+      try{
+        data=result.preferences?{...data,profile:result.preferences}:await api("profile");
+        profile();discover.load();
+      }catch(e){notify(e);}
     }
-    if(!needsLogin)await refresh().catch(notify);
+    if(result?.cart || result?.basket)renderCart(result.cart || result.basket);
+    else if(!needsLogin)await refresh().catch(notify);
     busy=false;
     answer.querySelectorAll("button").forEach(el=>el.disabled=false);
     $("#send").disabled=false;

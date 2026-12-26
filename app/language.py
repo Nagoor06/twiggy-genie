@@ -178,10 +178,11 @@ def profile_command(text):
     m = re.fullmatch(start + r"(?:" + diet + r" )?(?:to |as |me )?(nonveg|veg|vegetarian|jain|eggetarian)", text)
     if m:
         return {"diet": {"vegetarian": "veg"}.get(m[1], m[1])}
+    text = re.sub(r"\b(?:one |a )thousand\b", "1000", text)
     m = re.fullmatch(start + r"budget (?:to |at |as )?(?:₹|rs\.? ?|rupees )?(\d+)(?: rupees| rs)?", text)
     if m and 1 <= int(m[1]) <= 100000:
         return {"budget": int(m[1])}
-    m = re.fullmatch(start + r"(?:delivery )?(?:location|city) (?:to )?([a-z ]+)", text)
+    m = re.fullmatch(start + r"(?:delivery )?(?:location|city) (?:to )?(?:a )?([a-z ]+)", text)
     if m:
         from .catalog import CENTRES
         city = {"bangalore": "Bengaluru", "new delhi": "Delhi"}.get(m[1], m[1].title())
@@ -192,3 +193,29 @@ def profile_command(text):
     if re.fullmatch(r"(?:(?:show|view|check|what are|what is) )?(?:my )?(?:" + diet + r"|budget|city|allergies|allergens)", text):
         return {}
     return None
+
+
+def conversation_text(raw, switching=False):
+    """Scope recognizer corrections to complete requests. Never infer consent."""
+    text = normalize(raw)
+    text = re.sub(r"^(?:hey genie|genie|please|okay|yeah|ok)[ ,]+", "", text).removesuffix(" please")
+    text = re.sub(r"^(?:i (?:want|wanted|would like)(?: it| that)?|haunted) from ", "from ", text)
+    text = re.sub(r"^(?:and|send) (?:my )?city to (?:a )?", "change city to ", text)
+    text = re.sub(r"\bbudget (?:value|amount|limit)\b", "budget", text)
+    text = re.sub(r"^(?:show(?: me)? |list |find |open )?(?:the |a |some )?(?:available |nearby )?restaurant$", "show restaurants", text)
+    if re.fullmatch(r"(?:show (?:me )?)?(?:aur|more|next|other|more other)(?: (?:options?|choices?|dikhao|restaurants?))?(?: dikhao)?",text):
+        return "more options" if "restaurant" not in text else "other restaurants"
+    if text in {"value", "best value", "lowest price", "budget options", "cheap options"}:
+        return "cheapest first"
+    if re.fullmatch(r"(?:review|show|view|check)(?: my| the)? (?:caught|court|cart|card|karth|order)",text):
+        return "review order"
+    if re.fullmatch(r"(?:(?:at|the order|please|can you|now|go ahead and) )*place (?:my |the |this )?order",text) or text in {
+            "continue ordering", "proceed to checkout", "continue checkout", "checkout now"}:
+        return "preview order"
+    if switching and re.fullmatch(r"(?:replace|keep)(?: my| the)? (?:cart|card|caught|court)",text):
+        return text.split()[0] + " cart"
+    if text in {"keep both", "save both", "keep both cards", "compare both", "keep both carts", "start second cart", "save both carts"}:
+        return "keep both carts"
+    if text in {"switch cards", "switch carts", "use saved cart", "use other cart", "use the other cart", "switch to other cart"}:
+        return "switch carts"
+    return text

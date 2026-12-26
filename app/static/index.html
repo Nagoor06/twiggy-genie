@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#fffcf7">
   <title>Twiggy Genie · What's cooking?</title>
   <link rel="icon" href="/static/genie.svg">
-  <link rel="stylesheet" href="/static/style.css?v=5">
-  <link rel="stylesheet" href="/static/market.css?v=5">
-  <script defer src="/static/voice.js?v=5"></script>
-  <script defer src="/static/explore.js?v=5"></script>
-  <script defer src="/static/ui.js?v=5"></script>
+  <link rel="stylesheet" href="/static/style.css?v=6">
+  <link rel="stylesheet" href="/static/market.css?v=6">
+  <script defer src="/static/voice.js?v=6"></script>
+  <script defer src="/static/explore.js?v=6"></script>
+  <script defer src="/static/ui.js?v=6"></script>
 </head>
 <body>
 <header>
@@ -25,7 +25,7 @@
 </header>
 <button class="mobile-prefs" data-edit aria-label="Change city and preferences">
   <i data-icon="pin"></i><b id="mobile-city">Bengaluru</b><i data-icon="down"></i>
-  <span id="mobile-diet">Vegetarian</span><b id="mobile-budget">₹500</b><i data-icon="filter"></i>
+  <span id="mobile-diet">Vegetarian</span><b id="mobile-budget" title="Limit per order">₹500</b><i data-icon="filter"></i>
 </button>
 <main>
   <section class="chat" aria-label="Chat with Genie">
@@ -102,6 +102,7 @@
       <div id="voice-bar" hidden>
         <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <strong id="voice-state" role="status"></strong><span id="voice-hint"></span>
+        <button type="button" id="interrupt" hidden>Interrupt</button>
         <button type="button" id="stop-voice" aria-label="End voice chat">End</button>
       </div>
       <form id="composer">
@@ -135,11 +136,12 @@
     </div>
     <button id="browse-empty" class="secondary">Explore restaurants</button>
     <div id="basket" hidden></div>
+    <div id="other-basket" hidden></div>
     <div id="prefs">
       <div class="row"><h3>Your preferences</h3><button class="plain" data-edit><i data-icon="edit"></i>Edit</button></div>
       <div class="row"><span><i data-icon="leaf"></i>Diet</span><b id="diet"></b></div>
       <div class="row"><span><i data-icon="filter"></i>Allergens</span><b id="allergies"></b></div>
-      <div class="row"><span><i data-icon="wallet"></i>Budget</span><b id="budget"></b></div>
+      <div class="row"><span><i data-icon="wallet"></i>Per order</span><b id="budget"></b></div>
     </div>
     <div class="connection"><span></span><span id="connected">Connecting…</span></div>
   </aside>
@@ -156,10 +158,10 @@
     </details>
     <div class="row">
       <label>Diet<select name="diet"><option value="veg">Vegetarian</option><option value="nonveg">Non-vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option></select></label>
-      <label>Budget in ₹<input required name="budget" type="number" min="1" max="100000"></label>
+      <label>Per order (₹)<input required name="budget" type="number" min="1" max="100000"></label>
     </div>
     <fieldset><legend>Allergens to avoid</legend><div id="checks"></div></fieldset>
-    <p>Allergen checks use menu labels. Cross-contact is unknown. Changing preferences clears the cart.</p>
+    <p>Allergen checks use menu labels. Cross-contact is unknown. Changing preferences clears both carts.</p>
     <button class="primary">Save preferences</button>
   </form>
 </dialog>

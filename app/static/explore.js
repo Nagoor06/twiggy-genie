@@ -47,12 +47,32 @@ function createDiscovery() {
   $("#talk-now").onclick=()=>$("#mic").click();
   $("#back").onclick=list;
 
+  // A single local atlas keeps 120 restaurant designs lightweight. The cuisine
+  // selects the illustration, the branch name determines the stamp and print.
+  function poster(r){
+    const types=["South Indian","Chinese","Street Food","Healthy","North Indian","Seafood","Biryani","Desserts"];
+    const words=r.name.split(" "),branch=words.pop();
+    const initials=words.map(w=>w[0]).join("").slice(0,2);
+    const hash=[...r.name].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0);
+    const cell=Math.max(0,types.indexOf(r.cuisine))*2+((hash>>>3)%2);
+    const art=node("div",undefined,"poster");
+    art.setAttribute("aria-hidden","true");
+    art.style.setProperty("--col",(cell%4)*100/3+"%");
+    art.style.setProperty("--row",Math.floor(cell/4)*100/3+"%");
+    art.style.setProperty("--tint",(hash%360)+"");
+    art.style.setProperty("--tilt",(hash%15-7)+"deg");
+    art.dataset.design=String((hash>>>6)%3);
+    const seal=node("span",initials,"seal");
+    seal.append(node("small","N° "+branch));
+    art.append(node("i",undefined,"poster-food"),seal);
+    return art;
+  }
   function card(r, directory=false) {
     const tile=button("",()=>menu(r,directory),"place");
     tile.setAttribute("aria-label","View menu for "+r.name);
     const art=node("div",undefined,"cover");
     art.dataset.food=r.cuisine;
-    art.append(illustration(r),node("b","★ "+r.rating,"score"));
+    art.append(poster(r),node("b","★ "+r.rating,"score"));
     const info=node("div",undefined,"place-body");
     info.append(node("strong",r.name),node("span",r.cuisine),
       node("small",r.eta_minutes+" min  ·  From "+money(r.min_price)));
@@ -235,7 +255,7 @@ function createDiscovery() {
       const top=node("div",undefined,"menu-top"), meta=node("div");
       meta.append(node("small",current.cuisine+" · "+current.city),node("h2",current.name),
         node("p","★ "+current.rating+"  ·  Open"+(all.length?"  ·  From "+money(all[0].price):"")));
-      top.append(meta,illustration(current));
+      top.append(meta,poster(current));
       dest.replaceChildren(top);
       if(!all.length){dest.append(errorPanel("No dishes fit your preferences and filters.",list,"Browse restaurants"));return;}
       const heading=node("div",undefined,"menu-heading");

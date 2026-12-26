@@ -46,6 +46,10 @@ def init():
                 uid TEXT NOT NULL REFERENCES users(id), dish TEXT NOT NULL,
                 quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 99), PRIMARY KEY(uid,dish)
             );
+            CREATE TABLE IF NOT EXISTS saved_cart(
+                uid TEXT NOT NULL REFERENCES users(id), dish TEXT NOT NULL,
+                quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 99), PRIMARY KEY(uid,dish)
+            );
             CREATE TABLE IF NOT EXISTS previews(
                 uid TEXT PRIMARY KEY REFERENCES users(id), digest TEXT NOT NULL,
                 revision INTEGER NOT NULL, expires REAL NOT NULL, stage INTEGER NOT NULL,
@@ -128,6 +132,7 @@ def update(uid, p):
         if profile(c, uid) != p:
             c.execute("UPDATE users SET profile=?,conversation='{}' WHERE id=?", (p.model_dump_json(), uid))
             c.execute("DELETE FROM cart WHERE uid=?", (uid,))
+            c.execute("DELETE FROM saved_cart WHERE uid=?", (uid,))
             invalidate(c, uid)
 
 

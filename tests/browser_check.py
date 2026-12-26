@@ -203,6 +203,9 @@ def check_discovery(browser, url, sizes=(320,390,1440)):
         assert places.count()>2
         visible_layout(page)
         expect(places.first.locator("strong")).to_be_in_viewport(ratio=0.99)
+        assert page.locator("#places .poster").count()==places.count()
+        assert page.evaluate("""async()=>{const i=new Image(); i.src='/static/posters.webp';
+                                 await i.decode();return i.naturalWidth>800}""")
         capture(page,f"places-{w}")
         title=places.first.locator("strong").inner_text()
         page.locator("#find").fill("not a restaurant")
@@ -392,9 +395,80 @@ def check_public_menus(browser,url):
     print("Menus verified on mobile",count,flush=True)
 
 
+
+def check_interrupt_and_carts(browser,url):
+    # Simulate the echo-cancelled audio analyser, not the server or the order state.
+    simulated_meter = """
+        Object.assign(window,{volume:0,liveTracks:0});
+        window.AudioContext=class{
+          state="running";
+          async resume(){}
+          async close(){}
+          createAnalyser(){return {getFloatTimeDomainData(a){a.fill(window.volume)}};}
+          createMediaStreamSource(){return {connect(){}};}
+        };
+        Object.defineProperty(navigator,"mediaDevices",{value:{getUserMedia:async ()=>{
+          window.liveTracks++;
+          return {getTracks:()=>[{stop(){window.liveTracks--;}}]};
+        }}});
+    """
+    page,errors=new_page(browser,url,390,844,SPEECH+simulated_meter)
+    page.locator("#mic").click()
+    state=page.locator("#voice-state")
+    def say(words,expected):
+        expect(state).to_have_text("Listening",timeout=6500)
+        page.evaluate("words=>window.say(words)",words)
+        expect(state).to_have_text("Speaking",timeout=20000)
+        expect(page.locator(".reply").last).to_contain_text(expected)
+    say("show me the restaurant","Bengaluru")
+    expect(page.locator("#voice-hint")).to_have_text("Speak to interrupt")
+    page.wait_for_timeout(260)
+    assert page.evaluate("liveTracks===1 && reading!==null && listening===null")
+    capture(page,"interrupt-390")
+    page.evaluate("window.volume=.12")
+    expect(state).to_have_text("Listening",timeout=2000)
+    assert page.evaluate("liveTracks===0 && !reading && listening && !overlap")
+    page.evaluate("window.volume=0")
+    say("more option","More restaurants")
+    page.locator("#interrupt").tap()
+    expect(state).to_have_text("Listening",timeout=2000)
+    for words,expected in [("make budget value 1000","₹1000"),("change preference to non vegetarian","Non-vegetarian"),
+                           ("change city to Hyderabad","Hyderabad"),("add chicken biryani","₹286"),
+                           ("I want it from Biryani Hub","Biryani Hub 70"),("number 3","₹270"),
+                           ("keep both carts","Sprouts Chaat")]:
+        say(words,expected)
+        page.evaluate("readDone()")
+    expect(page.locator("#mobile-city")).to_have_text("Hyderabad")
+    expect(page.locator("#mobile-budget")).to_have_text("₹1,000")
+    expect(page.locator("#count")).to_have_text("2")
+    expect(page.locator(".compare-note")).to_contain_text("₹16 more")
+    expect(page.locator("#cart-peek")).to_contain_text("2 carts")
+    page.locator("#stop-voice").click()
+    page.locator("#mobile-cart").click()
+    other=page.locator("#other-basket")
+    expect(other).to_contain_text("Tiffin Express 76")
+    other.locator(".step button").last.click()
+    expect(other).to_contain_text("₹572",timeout=15000)
+    expect(page.locator("#basket")).to_contain_text("₹270")
+    capture(page,"two-carts-390")
+    other.get_by_role("button",name="Switch to this cart").click()
+    expect(page.locator(".reply").last).to_contain_text("₹572",timeout=20000)
+    expect(page.locator(".compare-note").last).to_contain_text("Biryani Hub")
+    expect(page.locator("#send")).to_be_enabled(timeout=20000)
+    page.get_by_role("button",name="Not now").last.click()
+    expect(page.locator("#send")).to_be_enabled(timeout=20000)
+    assert page.request.get(url.rstrip("/")+"/api/orders").json()==[]
+    assert page.evaluate("!overlap && liveTracks===0")
+    visible_layout(page)
+    assert not errors,errors
+    page.close()
+    print("Interruption by voice and tap passed. Hyderabad comparison, edits and switch passed, no order.",flush=True)
+
+
 def main():
     with running(TWIGGY_STEP_SECONDS="0.65") as client, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
+        check_interrupt_and_carts(browser,str(client.base_url))
         check_public_menus(browser,str(client.base_url))
         check_recovery(browser,str(client.base_url))
         check_keyword_chat(browser,str(client.base_url))

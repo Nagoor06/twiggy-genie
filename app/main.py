@@ -179,12 +179,12 @@ def menu(restaurant_id: str, uid: Identity) -> shop.Menu:
 
 
 @app.get("/api/cart")
-def view(uid: Identity) -> shop.Cart:
+def view(uid: Identity) -> shop.Baskets:
     return shop.view(uid)
 
 
 @app.post("/api/cart")
-def edit(data: shop.Edit, uid: Identity) -> shop.Cart:
+def edit(data: shop.Edit, uid: Identity) -> shop.Baskets:
     return shop.edit(uid, data)
 
 
@@ -290,8 +290,13 @@ async def chat(body: Chat, request: Request, uid: Identity):
                 result = await respond(uid, token, body.message, emit, voice=body.voice)
                 for chunk in re.findall(r"\S+\s*", result["text"]):
                     await emit("delta", {"text": chunk})
-                    if os.getenv("TWIGGY_FAST_STREAM") != "1":
-                        await asyncio.sleep(0.018)
+                    if not body.voice and os.getenv("TWIGGY_FAST_STREAM") != "1":
+                        await asyncio.sleep(0.009)
+                # Send the current state with the final event, avoiding extra mobile round trips.
+                if "cart" not in result:
+                    result["basket"] = shop.view(uid).model_dump()
+                if result["kind"] == "profile":
+                    result["preferences"] = shop.customer(uid).model_dump()
                 await emit("done", result)
         except Exception:
             logger.exception("Genie turn failed")
