@@ -105,7 +105,14 @@ function createDiscovery() {
     try {
       const result=await api("restaurants/"+encodeURIComponent(r.id)+"/menu");
       if(request!==menuRequest)return;
-      const choices=result.dishes.filter(d=>d.price<=data.profile.budget).sort((a,b)=>b.rating-a.rating);
+      // Display one card for identical seed rows, retaining price, spice and ETA differences.
+      const unique=new Map();
+      for (const d of result.dishes) {
+        if (d.price>data.profile.budget)continue;
+        const key=JSON.stringify([d.name,d.veg_type,d.jain_friendly,d.spice_level,d.allergens,d.price,d.eta_minutes,d.rating]);
+        if(!unique.has(key))unique.set(key,d);
+      }
+      const choices=[...unique.values()].sort((a,b)=>b.rating-a.rating||a.price-b.price);
       const top=node("div",undefined,"menu-top");
       const meta=node("div");
       meta.append(node("h2",r.name),node("p",r.cuisine+"  ·  ★ "+r.rating+"  ·  "+r.city));
@@ -118,7 +125,7 @@ function createDiscovery() {
       for(const d of choices){
         const line=button("",()=>send("Add "+d.id,false,"Add "+d.name+" from "+r.name),"menu-pick");
         const copy=node("span",d.name);
-        copy.append(node("small",foodType(d)+"  ·  "+d.eta_minutes+" min  ·  ★ "+d.rating));
+        copy.append(node("small",foodType(d)+"  ·  "+d.eta_minutes+" min  ·  ★ "+d.rating+"  ·  Spice "+d.spice_level+"/5"));
         if(d.allergens.length) copy.append(node("small","Contains "+d.allergens.join(", ").replaceAll("_"," ")));
         line.append(illustration(d),copy,node("b",money(d.price)+"  +"));
         dest.append(line);
@@ -127,6 +134,8 @@ function createDiscovery() {
       if(request===menuRequest)dest.replaceChildren(button("Retry this menu",()=>menu(r),"secondary"));
     }
   }
-  navigate("home");
+  if(location.hash==="#restaurants") list();
+  else navigate("home");
+  window.addEventListener("hashchange",()=>{if(location.hash==="#restaurants")openList();});
   return {navigate,load,openList,card,menu,isChat:()=>view==="talk"};
 }

@@ -377,6 +377,7 @@ async function send(raw, fromVoice=false, visibleText=""){
   discover.navigate("talk");
   disableActions();
   const input=$("#prompt");
+  if(!fromVoice && smallScreen.matches && document.activeElement instanceof HTMLInputElement)document.activeElement.blur();
   if(!fromVoice && smallScreen.matches)input.blur();
   input.value="";input.rows=1;
   const messages=$("#messages"), reply=node("div",undefined,"reply"), img=node("img");

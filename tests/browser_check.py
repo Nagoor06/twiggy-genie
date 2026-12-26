@@ -250,6 +250,7 @@ def check_screenshots(browser,url):
             expect(page.locator(".receipt")).to_have_count(0)
             capture(page,"settings-390")
         elif words.startswith("Show"):
+            assert "rupees" in page.evaluate("reading.text")
             expect(page.locator(".reply").last.locator(".option").first).to_be_visible()
             expect(page.locator(".reply").last).to_contain_text("Non-veg")
             visible_layout(page)
@@ -257,6 +258,7 @@ def check_screenshots(browser,url):
         else:
             expect(page.locator("#count")).to_have_text("1")
         page.evaluate("readDone()")
+    assert page.evaluate('starts >= 4')
     page.locator("#stop-voice").click()
     expect(page.locator("#count")).to_have_text("1")
     page.locator("#history").click()

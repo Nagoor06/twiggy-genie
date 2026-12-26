@@ -146,6 +146,12 @@ function createVoice({send, busy, notify, ready}) {
     if (!speaker || !synth || document.hidden) return resume();
     quiet();
     let line = result.text.replaceAll("₹", "rupees ");
+    if (result.options?.length) {
+      const names=result.options.map((d,i)=>(i+1)+". "+d.name+", "+(d.price*result.portions)+" rupees.");
+      line=names.join(" ")+" Choose a number or say more options.";
+    } else if (result.restaurants?.length) {
+      line=result.restaurants.slice(0,3).map((r,i)=>(i+1)+". "+r.name+", "+r.eta_minutes+" minutes.").join(" ")+" Which menu should I open?";
+    }
     if (active && pending && result.kind !== "voice_check") line += " " + pending;
     const utterance = new SpeechSynthesisUtterance(line);
     speech = utterance;

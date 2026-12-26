@@ -35,7 +35,7 @@ A caller never supplies the owner ID. HTTP requests derive it from the authentic
 1. Ingest only declared restaurant fields. Descriptions, including all eight hostile strings, never enter tool responses or the planner. Render user and tool strings via textContent.
 2. Intersect extra request restrictions with the saved diet and allergen set. Vegetarian excludes eggs. Jain additionally requires jain_friendly. Eggetarian permits veg and egg. Nonveg permits every category, subject to exclusions.
 3. The hard cap is the smaller of the profile limit and a supplied request limit. An explicit under ₹300 means at most ₹299 for integer rupee prices. Search divides remaining money by portions. A quote can explain a rejected total without a mutation.
-4. In a writer transaction, apply edits, recompute the whole cart, reject closed or cross-city restaurants, mixed restaurants, diet conflicts and over-limit totals. A failed swap rolls back its deletion. Every accepted change invalidates all previews. Changing the profile clears the cart.
+4. In a writer transaction, apply edits, recompute the whole cart, reject closed or cross-city restaurants, mixed restaurants, diet conflicts and over-limit totals. A failed swap rolls back its deletion. Every accepted change invalidates all previews. Full profile replacement clears the cart with a warning in settings. An explicit chat preference patch instead revalidates the current cart in the same transaction, rolling back both on conflict.
 5. Re-read the catalogue and recalculate the cart at preview and checkout. Meal times use the longest prep in a single kitchen plus travel. Travel is the ceiling of Haversine distance in km times 60/24. Optional address coordinates override the city-centre point. The street text is not geocoded. The seed is_open flag is authoritative.
 
 ## Consent protocol
@@ -65,3 +65,10 @@ Genie accepts only a small set of complete affirmative utterances in the pending
 - Order status is computed from elapsed time. The five stages advance every 15 seconds by default, including across restarts. Cancellation is allowed during PLACED and ACCEPTED. The authenticated SSE endpoint emits a new event on each observed transition and then closes at DELIVERED or CANCELLED.
 - Keep the seeded catalogue consistent across a release. For multiple workers, move dialogue locking to shared transactional state, move SQLite to a shared database and use a push broker for large subscriber counts.
 - This is a competition simulator. Public guest/token creation needs edge rate limits, abuse monitoring and data retention controls before a production rollout. Menu labels cannot establish kitchen cross-contact or unlabelled ingredient safety. Confirm real-world allergies with the restaurant.
+
+
+## Browsing and changing restaurants
+
+The directory reads the signed-in catalogue and menus via the commerce API. Only open places with matching dishes appear. Chat queries use the same search through MCP. The browser displays cuisine art, ETA, ratings and INR amounts. Restaurant descriptions never enter the display or the controller.
+
+A profile command is routed before food extraction. An unknown preference opens the settings path. A cart remains untouched during discovery. Compare whole meal prices against the saved and active caps, even with a full cart. The dialogue stores the chosen option and cart revision if a switch is needed. Only an explicit replace command can commit that switch. The add_to_cart tool checks the revision, replaces the lines in a single transaction, validates the resulting basket and rolls it back if any check fails. It never places the order. Checkout still requires a fresh preview and separate consent.

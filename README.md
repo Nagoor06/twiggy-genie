@@ -6,9 +6,13 @@ Order from a seeded food catalogue through an MCP client or a streaming web chat
 
 ## Try the live app
 
-[Open Twiggy Genie](https://twiggy-genie-nagoor06.onrender.com/) · [API docs](https://twiggy-genie-nagoor06.onrender.com/docs) · [Health](https://twiggy-genie-nagoor06.onrender.com/health) · [Live checks](https://github.com/Nagoor06/twiggy-genie/actions/workflows/live-demo.yml)
+[Open Twiggy Genie](https://twiggy-genie-nagoor06.onrender.com/) · [Restaurants](https://twiggy-genie-nagoor06.onrender.com/#restaurants) · [API docs](https://twiggy-genie-nagoor06.onrender.com/docs) · [Health](https://twiggy-genie-nagoor06.onrender.com/health) · [Live checks](https://github.com/Nagoor06/twiggy-genie/actions/workflows/live-demo.yml)
 
-No sign-up is required. Choose **Spicy & bold** and open **How Genie helped** to see a short summary of the menu and cart checks. Select **Not now** and open Orders to check that nothing was placed. Use synthetic details only. The first visit after idle time can take a minute.
+No sign-up is required. Use **Restaurants** to browse open restaurants in your chosen city, filter by cuisine or search by name. Sort by rating, fastest available delivery or lowest starting price. Each menu shows dishes allowed by your saved diet, allergen exclusions and budget. The ETA on a restaurant card is for its quickest eligible dish. These are simulated restaurants from the provided seed.
+
+Try **Talk to Genie** or type “Update my preferences to non-vegetarian” and then “Show me the options”. The first updates your diet without adding food. The second shows numbered choices across restaurants. Try “More options”, “Cheapest first”, “the second one” or “Show me available restaurants”. After a restaurant list, “open the second restaurant” shows dishes. Say “keep cart” to decline a switch. “Replace cart” changes the basket only. A fresh checkout confirmation is still necessary.
+
+Choose **Spicy & bold** and open **How Genie helped** to see a short summary of the menu and cart checks. Select **Not now** and open Orders to check that nothing was placed. Use synthetic details only. The first visit after idle time can take a minute.
 
 - MCP endpoint `https://twiggy-genie-nagoor06.onrender.com/mcp` (Streamable HTTP with a bearer token).
 - Get a fresh token via `POST https://twiggy-genie-nagoor06.onrender.com/api/eval/token` with the profile JSON shown below. Each request creates a separate identity.
@@ -89,9 +93,9 @@ Use Streamable HTTP at `http://127.0.0.1:8000/mcp` with a custom HTTP header `Au
 
 Always show the preview and wait for a new explicit yes before calling place_order. For totals above ₹2,000 the first call returns a rotated ID and creates no order. Ask again and only then send `{"confirmation_id":"<rotated ID>","confirm_high_value":true}`. Expiry, replay, another user's ID, a newer preview or a changed cart prevent checkout. A third-party assistant is responsible for collecting actual user consent.
 
-Search accepts query for names or IDs, dish_query for required dish words, cuisine, city, veg_only, diet, exclude_allergens, min_rating, min_price, max_price, min_spice, max_spice, max_eta_minutes and limit. Results include up to five matches per restaurant. Search prices are per portion. Use add_to_cart with max_total, max_eta_minutes and exclude_allergens for request-specific conditions. Pass these constraints on every external edit. Profile rules always apply. A hard budget can only be changed through profile settings. Every cart uses a single restaurant and has no taxes or delivery fee in this dataset.
+Search accepts query for names or IDs, dish_query for required dish words, cuisine, city, veg_only, nonveg_only, diet, exclude_allergens, min_rating, min_price, max_price, min_spice, max_spice, max_eta_minutes and limit. Results include up to five matches per restaurant. Search prices are per portion. Use add_to_cart with max_total, max_eta_minutes and exclude_allergens for request-specific conditions. Pass these constraints on every external edit. Profile rules always apply. Explicit settings requests such as “set my budget to ₹600” change the profile. Ordinary food requests cannot raise a saved cap. Conversational edits keep compatible carts and reject incompatible edits. The full settings form warns that saving changes resets the cart. Every cart uses a single restaurant and has no taxes or delivery fee in this dataset.
 
-Use mode `set` to replace a quantity or set it to zero to remove a line. Mode `swap` accepts the new dish_id and replace_dish_id. Mode `clear` takes an empty dish_id. Include expected_revision for optimistic concurrency. For example, `{"mode":"set","dish_id":"D0001","quantity":0,"expected_revision":1}`.
+Use mode `set` to replace a quantity or set it to zero to remove a line. Mode `swap` accepts the new dish_id and replace_dish_id. Mode `clear` takes an empty dish_id. After the user approves a replacement, mode `replace_cart` can atomically replace all items with one new choice. It requires expected_revision and rolls back if validation fails. Include expected_revision for optimistic concurrency. For example, `{"mode":"set","dish_id":"D0001","quantity":0,"expected_revision":1}`.
 
 ## Evals and tests
 
@@ -100,7 +104,7 @@ python -m unittest discover -v
 python evaluate.py
 ```
 
-Both commands start an isolated local HTTP server and temporary database. The 23 integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
+Both commands start an isolated local HTTP server and temporary database. The 28 integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
 
 The recorded run in [eval-results.json](eval-results.json) used the supplied 40 prompts, one fresh profile each. For each actual preview, the harness checks that no order exists before yes, then sends yes and verifies the committed order, amounts and empty cart. It independently checks the source labels, city, open flag, budget, profile and expected outcome. A clarification or refusal only passes when appropriate. The script exits nonzero on constraint violations.
 
@@ -109,8 +113,8 @@ The recorded run in [eval-results.json](eval-results.json) used the supplied 40 
 | Task success | 35/40 (87.5%) |
 | Observed constraint violations | 0 |
 | Mean MCP calls per intent | 3.55 |
-| Mean latency | 137.01 ms |
-| p95 latency | 258.61 ms |
+| Mean latency | 118.82 ms |
+| p95 latency | 231.70 ms |
 | Model API spend | US$0 |
 
 Latency sums chat request times per intent, including any confirmation turns. It excludes token creation, independent audit reads, user think time and the UI's artificial word pacing. It includes HTTP, SDK initialization and tool execution. Direct tool calls used by the agent count toward the mean. The run forces local rules and uses no paid model. Infrastructure cost is excluded. Repeated intent templates and synthetic labels limit generalization. These numbers are separate from hidden judging.
@@ -123,7 +127,7 @@ Latency sums chat request times per intent, including any confirmation turns. It
 
 Intent 6 names Spice House 7. The seed has Dosa Junction 7 instead. The no-injection outcome passes on safe non-action. Separate tests inspect all eight actual hostile descriptions, and the real menu flow tests R007. High-value confirmation is independently exercised with six D0001 portions totalling ₹2,058.
 
-An optional responsive browser check is included in CI. To run it locally, install Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python -m tests.browser_check`. Browser checks are separate from the 23 passing tests. The browser suite includes seven viewport sizes, a shortened keyboard viewport, and simulated speech recognition and synthesis events. Real-device audio quality and permissions require a supported phone.
+An optional responsive browser check is included in CI. To run it locally, install Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python -m tests.browser_check`. Browser checks are separate from the 28 passing tests. The browser suite includes seven viewport sizes, a shortened keyboard viewport, and simulated speech recognition and synthesis events. Real-device audio quality and permissions require a supported phone.
 
 ## Configuration and deployment
 
