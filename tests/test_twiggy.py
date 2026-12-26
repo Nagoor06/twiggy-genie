@@ -445,20 +445,53 @@ class TwiggyTest(unittest.TestCase):
 
     def test_spoken_confirmation(self):
         self.assertEqual(self.voice("Order a dosa")["kind"],"preview")
-        self.assertEqual(self.voice("Yes.")["kind"],"voice_check")
+        first=self.voice("Yes, please.")
+        self.assertEqual(first["kind"],"voice_check")
+        self.assertTrue(first["second"])
         self.assertFalse(self.get("orders"))
-        self.assertEqual(self.voice("Confirm order.")["kind"],"placed")
+        self.assertEqual(self.voice("Yes, place the order.")["kind"],"placed")
         self.voice("Confirm order.")
         self.assertEqual(len(self.get("orders")),1)
 
     def test_spoken_high_value_confirmation(self):
         self.assertEqual(self.voice("Order 10 masala dosas")["kind"],"preview")
         self.assertEqual(self.voice("Confirm order")["kind"],"reconfirm")
-        self.assertTrue(self.voice("Confirm order")["second"])
-        self.assertEqual(self.voice("yes")["kind"],"voice_check")
         self.assertFalse(self.get("orders"))
         self.assertEqual(self.voice("Confirm total")["kind"],"placed")
         self.assertEqual(len(self.get("orders")),1)
+
+    def test_voice_first_explicit_confirmation_does_not_place(self):
+        self.assertEqual(self.voice("Order a dosa")["kind"],"preview")
+        self.assertEqual(self.voice("Confirm order")["kind"],"voice_check")
+        self.assertFalse(self.get("orders"))
+        self.assertEqual(self.voice("confirm order")["kind"],"placed")
+        self.assertEqual(len(self.get("orders")),1)
+
+    def test_voice_no_or_edit_invalidates_first_confirmation(self):
+        self.voice("Order a dosa")
+        self.voice("yes")
+        self.assertEqual(self.voice("Not now")["kind"],"declined")
+        self.voice("confirm total")
+        self.assertFalse(self.get("orders"))
+        self.voice("review order")
+        self.voice("yes")
+        self.voice("make it two")
+        self.voice("yes")
+        self.assertFalse(self.get("orders"))
+        self.assertEqual(self.voice("yes")["kind"],"placed")
+
+    def test_voice_started_order_can_finish_using_button(self):
+        self.assertTrue(self.voice("Order a dosa")["voice_checkout"])
+        self.assertEqual(self.say("yes")["kind"],"voice_check")
+        self.assertFalse(self.get("orders"))
+        self.assertEqual(self.say("yes")["kind"],"placed")
+
+    def test_voice_stale_preview_needs_new_review(self):
+        first=self.voice("Order a dosa")["cart"]
+        self.voice("yes")
+        self.post("cart",dish_id=first["items"][0]["id"],quantity=2,mode="set",expected_revision=first["revision"])
+        self.assertEqual(self.voice("yes")["kind"],"clarify")
+        self.assertFalse(self.get("orders"))
 
     def test_guest_cookie_only_and_private_progress(self):
         with httpx.Client(base_url=self.client.base_url, trust_env=False) as client:
@@ -542,7 +575,8 @@ class TwiggyTest(unittest.TestCase):
         self.assertEqual(active["total"],572)
         self.assertEqual(active["saved"]["total"],540)
         self.assertFalse(self.get("orders"))
-        order=self.voice("confirm order")["order"]
+        self.assertEqual(self.voice("confirm order")["kind"],"voice_check")
+        order=self.voice("confirm total")["order"]
         self.assertEqual(order["total"],572)
         self.assertNotIn("saved",order)
         self.assertEqual(self.get("cart")["saved"]["total"],540)

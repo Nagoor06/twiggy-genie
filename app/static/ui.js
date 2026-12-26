@@ -421,7 +421,7 @@ function finish(answer, data) {
     const lead=data.text.split(first.quantity+" × "+first.name)[0];
     line.textContent=lead.trim().replace(/ is$/,"") || "Here’s your order";
     answer.append(receipt(data.cart));
-    answer.append(node("p","Deliver to "+data.cart.address+". "+(data.cart.total>2000?"This total needs two confirmations. ":"")+"Shall I place it?","ask"));
+    answer.append(node("p","Deliver to "+data.cart.address+". "+(data.voice_checkout||data.cart.total>2000?"This order needs two confirmations. ":"")+"Shall I place it?","ask"));
   }
   const actions=node("div",undefined,"actions");
   const offer=(text,prompt=text)=>actions.append(button(text,()=>send(prompt)));
@@ -431,7 +431,7 @@ function finish(answer, data) {
       else offer(choice);
     }
   } else if(["preview","reconfirm","voice_check"].includes(data.kind)){
-    offer(data.kind==="reconfirm"||data.second?"Yes, confirm total":"Yes, place order","Yes");
+    offer(data.kind==="reconfirm"||data.second?"Yes, confirm total":data.voice_checkout?"Yes, continue":"Yes, place order","Yes");
     offer("Not now","No");
   } else if(data.kind==="profile"){
     const info=node("div",undefined,"saved");
@@ -548,14 +548,16 @@ async function send(raw, fromVoice=false, visibleText=""){
         }else if(type==="done"){
           progress.hidden=true;
           output.textContent=payload.text;
+          result=payload;
           finish(answer,payload);
           // Enable actions when this turn has finished updating both carts.
           answer.querySelectorAll("button").forEach(el=>el.disabled=true);
           if(steps.childElementCount>1)answer.append(steps);
-          result=payload;
+          break;
         }else if(type==="error")throw new Error(payload.detail);
         scrollEnd();
       }
+      if(result){reader.cancel().catch(()=>{});break;}
     }
     if(!result)throw new Error("Stream ended early. Check your orders before retrying.");
   }catch(err){
@@ -570,7 +572,10 @@ async function send(raw, fromVoice=false, visibleText=""){
       }catch(e){notify(e);}
     }
     if(result?.cart || result?.basket)renderCart(result.cart || result.basket);
-    else if(!needsLogin)await refresh().catch(notify);
+    else if(!needsLogin){
+      // Never replay a failed mutation; refresh displayed state independently.
+      refresh().catch(notify);
+    }
     busy=false;
     answer.querySelectorAll("button").forEach(el=>el.disabled=false);
     $("#send").disabled=false;

@@ -288,7 +288,8 @@ async def chat(body: Chat, request: Request, uid: Identity):
         try:
             async with lock:
                 result = await respond(uid, token, body.message, emit, voice=body.voice)
-                for chunk in re.findall(r"\S+\s*", result["text"]):
+                chunks = [result["text"]] if body.voice else re.findall(r"\S+\s*", result["text"])
+                for chunk in chunks:
                     await emit("delta", {"text": chunk})
                     if not body.voice and os.getenv("TWIGGY_FAST_STREAM") != "1":
                         await asyncio.sleep(0.009)

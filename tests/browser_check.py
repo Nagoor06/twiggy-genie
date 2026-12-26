@@ -11,25 +11,25 @@ SPEECH = """
 Object.assign(window, {starts: 0, overlap: false, listening: null, reading: null});
 window.SpeechRecognition = class {
     start() {
-        if (reading || listening) overlap = true;
+        if (listening) overlap = true;
         starts++;
         listening = this;
         this.onstart();
     }
     abort() { if (listening === this) listening = null; }
 };
-window.say = (words, final=true) => {
-    const result = [{transcript: words}];
+window.say = (words, final=true, confidence=.95) => {
+    const result = [{transcript: words, confidence}];
     result.isFinal = final;
     const rec = listening;
     const ended = rec.onend;
     rec.onresult({results: [result]});
-    if (final) ended(); // Simulate a late mobile 'end' after the final transcript.
+    if (final) { if(listening===rec) listening=null; ended?.(); } // Simulate late mobile end.
 };
 window.endSpeech = () => { const rec = listening; listening = null; rec.onend(); };
 window.readDone = () => { const u=reading; reading=null; u.onend(); };
 Object.defineProperty(window, 'speechSynthesis', {value:{
-    speak(utterance){ if (listening) overlap=true; reading=utterance; },
+    speak(utterance){ reading=utterance; },
     cancel(){ reading=null; }
 }});
 """
@@ -63,7 +63,7 @@ def visible_layout(page):
 
 
 def visible_choices(page):
-    for choice in page.locator(".ideas button").all():
+    for choice in page.locator(".ideas button:visible").all():
         expect(choice).to_be_in_viewport(ratio=0.999)
 
 
@@ -141,7 +141,7 @@ def check_voice(browser, url):
 
     def finish():
         expect(state).to_have_text("Speaking",timeout=12000)
-        assert page.evaluate("reading !== null && listening === null")
+        assert page.evaluate("reading !== null")
         page.evaluate("readDone()")
         listening()
 
@@ -163,7 +163,7 @@ def check_voice(browser, url):
     expect(page.locator(".receipt")).to_have_count(1)
     page.evaluate("say('yes')")
     finish()
-    expect(page.locator(".reply").last).to_contain_text("confirm order")
+    expect(page.locator(".reply").last).to_contain_text("Final check")
     expect(page.locator(".live")).to_have_count(0)
     page.evaluate("say('Not now')")
     finish()
@@ -397,22 +397,10 @@ def check_public_menus(browser,url):
 
 
 def check_interrupt_and_carts(browser,url):
-    # Simulate the echo-cancelled audio analyser, not the server or the order state.
-    simulated_meter = """
-        Object.assign(window,{volume:0,liveTracks:0});
-        window.AudioContext=class{
-          state="running";
-          async resume(){}
-          async close(){}
-          createAnalyser(){return {getFloatTimeDomainData(a){a.fill(window.volume)}};}
-          createMediaStreamSource(){return {connect(){}};}
-        };
-        Object.defineProperty(navigator,"mediaDevices",{value:{getUserMedia:async ()=>{
-          window.liveTracks++;
-          return {getTracks:()=>[{stop(){window.liveTracks--;}}]};
-        }}});
-    """
-    page,errors=new_page(browser,url,390,844,SPEECH+simulated_meter)
+    page,errors=new_page(browser,url,390,844,SPEECH)
+    page.locator("[data-page=talk]").click()
+    expect(page.locator("#chat-ideas button")).to_have_count(4)
+    visible_choices(page)
     page.locator("#mic").click()
     state=page.locator("#voice-state")
     def say(words,expected):
@@ -422,16 +410,23 @@ def check_interrupt_and_carts(browser,url):
         expect(page.locator(".reply").last).to_contain_text(expected)
     say("show me the restaurant","Bengaluru")
     expect(page.locator("#voice-hint")).to_have_text("Speak to interrupt")
-    page.wait_for_timeout(260)
-    assert page.evaluate("liveTracks===1 && reading!==null && listening===null")
+    page.wait_for_function("reading && listening")
+    assert page.locator("#interrupt").count()==0
+    page.wait_for_timeout(200)
+    page.evaluate("say('hmm',true)")
+    page.wait_for_function("reading && listening")
+    page.evaluate("say('random noise',false)")
+    expect(state).to_have_text("Speaking")
+    page.evaluate("say(reading.text,true)")
+    page.wait_for_function("reading && listening")
+    expect(state).to_have_text("Speaking")
+    expect(page.locator(".bubble")).to_have_count(1)
     capture(page,"interrupt-390")
-    page.evaluate("window.volume=.12")
-    expect(state).to_have_text("Listening",timeout=2000)
-    assert page.evaluate("liveTracks===0 && !reading && listening && !overlap")
-    page.evaluate("window.volume=0")
-    say("more option","More restaurants")
-    page.locator("#interrupt").tap()
-    expect(state).to_have_text("Listening",timeout=2000)
+    page.evaluate("say('more options',true)")
+    expect(page.locator(".bubble").last).to_contain_text("more options")
+    expect(page.locator(".reply").last).to_contain_text("More restaurants",timeout=15000)
+    expect(state).to_have_text("Speaking")
+    page.evaluate("readDone()")
     for words,expected in [("make budget value 1000","₹1000"),("change preference to non vegetarian","Non-vegetarian"),
                            ("change city to Hyderabad","Hyderabad"),("add chicken biryani","₹286"),
                            ("I want it from Biryani Hub","Biryani Hub 70"),("number 3","₹270"),
@@ -458,16 +453,63 @@ def check_interrupt_and_carts(browser,url):
     page.get_by_role("button",name="Not now").last.click()
     expect(page.locator("#send")).to_be_enabled(timeout=20000)
     assert page.request.get(url.rstrip("/")+"/api/orders").json()==[]
-    assert page.evaluate("!overlap && liveTracks===0")
+    assert page.evaluate("!overlap && listening===null")
     visible_layout(page)
     assert not errors,errors
     page.close()
-    print("Interruption by voice and tap passed. Hyderabad comparison, edits and switch passed, no order.",flush=True)
+    print("Recognized-speech interruption, noise/echo rejection and automatic resume passed. Hyderabad comparison, edits and switch passed, no order.",flush=True)
+
+
+def check_voice_checkout(browser,url):
+    page,errors=new_page(browser,url,390,844,SPEECH)
+    page.locator("#mic").click()
+    state=page.locator("#voice-state")
+    def turn(words):
+        expect(state).to_have_text("Listening",timeout=6000)
+        page.wait_for_function("listening !== null")
+        page.evaluate("words=>say(words)",words)
+        expect(state).to_have_text("Speaking",timeout=12000)
+    def finish():
+        page.evaluate("readDone()")
+        expect(state).to_have_text("Listening",timeout=6000)
+    turn("Order a dosa")
+    expect(page.locator(".receipt")).to_have_count(1)
+    finish()
+    turn("Yes please")
+    expect(page.locator(".reply").last).to_contain_text("Final check")
+    assert page.request.get(url.rstrip("/")+"/api/orders").json()==[]
+    finish()
+    turn("Yes place the order")
+    expect(page.locator(".live")).to_be_visible(timeout=12000)
+    assert len(page.request.get(url.rstrip("/")+"/api/orders").json())==1
+    finish()
+    turn("Confirm order")
+    assert len(page.request.get(url.rstrip("/")+"/api/orders").json())==1
+    finish()
+    # Transient recognizer network failure recovers, without a new chat POST.
+    page.evaluate("listening.onerror({error:'network'})")
+    page.wait_for_function("listening !== null")
+    expect(state).to_have_text("Listening")
+    # A lost HTTP write is not replayed.
+    calls=[]
+    def lost(route):
+        calls.append(route.request.method)
+        route.abort()
+    page.route("**/api/chat",lost,times=1)
+    page.evaluate("say('Review order')")
+    expect(page.locator("#voice-bar")).to_be_hidden(timeout=15000)
+    expect(page.locator("#send")).to_be_enabled()
+    assert calls==["POST"], calls
+    assert len(page.request.get(url.rstrip("/")+"/api/orders").json())==1
+    assert not errors,errors
+    page.close()
+    print("Voice checkout: two confirmations, placed once, network recovery and no replay passed.",flush=True)
 
 
 def main():
     with running(TWIGGY_STEP_SECONDS="0.65") as client, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
+        check_voice_checkout(browser,str(client.base_url))
         check_interrupt_and_carts(browser,str(client.base_url))
         check_public_menus(browser,str(client.base_url))
         check_recovery(browser,str(client.base_url))

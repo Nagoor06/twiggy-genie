@@ -1,10 +1,11 @@
 """Explicit dialogue states. Only the consent transition can reach place_order."""
 import re
+import time
 
 from . import language as nlu
 from . import store, dialogue, matching
 from .catalog import DISHES, RESTAURANTS, RuleError, conflict
-from .commerce import change_preference, customer
+from .commerce import HIGH_VALUE, change_preference, customer
 from .protocol import connected, invoke
 
 
@@ -54,11 +55,16 @@ class Genie:
         snap = await self.call("preview_order", expected_revision=cart["revision"])
         self.state["pending"] = snap["confirmation_id"]
         self.state["second"] = False
+        self.state.pop("voice_stage", None)
+        self.state["preview_expiry"] = snap["expires_at"]
+        self.state["voice_required"] = self.voice_turn
         self.state["revision"] = cart["revision"]
-        warning = " This needs two confirmations because it’s above ₹2,000." if snap["requires_second_confirmation"] else ""
+        warning = (" I’ll ask for two confirmations." if self.voice_turn else
+                   " This needs two confirmations because it’s above ₹2,000." if snap["requires_second_confirmation"] else "")
         return message("preview", f"{prefix}{show_cart(cart)} from {cart['restaurant']['name']} "
                        f"for ₹{cart['total']}. About {cart['eta_minutes']} min to "
-                       f"{cart['address']}, {cart['city']}.{warning} Shall I place this order?", cart=cart)
+                       f"{cart['address']}, {cart['city']}.{warning} Shall I place this order?", cart=cart,
+                       voice_checkout=self.voice_turn, confirmation_step=1)
 
     async def consent(self, token):
         if not token:
@@ -67,8 +73,8 @@ class Genie:
                                   confirm_high_value=self.state.pop("second", False))
         if receipt["status"] == "RECONFIRM_REQUIRED":
             self.state.update(pending=receipt["confirmation_id"], second=True)
-            return message("reconfirm", f"₹{receipt['total']:,} is above ₹2,000. "
-                           "Please confirm a second time. Place this order?")
+            return message("reconfirm", f"Final check: ₹{receipt['total']:,}. Shall I place this order?",
+                           second=True, confirmation_step=2)
         self.state.clear()
         order = receipt["order"]
         return message("placed", f"Order {order['order_id']} placed! I’ll keep you updated here.",
@@ -140,8 +146,12 @@ class Genie:
         return await self.change(cart, dish["id"], qty, "add")
 
     async def turn(self, raw, *, voice=False):
+        self.voice_turn = voice
         text = nlu.conversation_text(raw, bool(self.state.get("switch")))
-        if text in nlu.YES | {"confirm total"} and text != nlu.normalize(raw):
+        explicit_voice_yes = voice and nlu.voice_affirmation(raw)
+        if explicit_voice_yes and self.state.get("pending") and not self.state.get("switch"):
+            text = "yes"
+        if not explicit_voice_yes and text in nlu.YES | {"confirm total"} and text != nlu.normalize(raw):
             text = "review order"
         if self.state.pop("asking_budget", False) and re.fullmatch(r"(?:₹|rs\.? ?)?\d{1,6}(?: rupees)?|one thousand", text):
             text = "set budget to " + text
@@ -196,14 +206,28 @@ class Genie:
             if text == "keep both carts":
                 return await self.change(cart, did, qty, "compare", prefix="Both carts saved. Reviewing ")
             return await self.change(cart, did, qty, "replace_cart")
-        if voice and (text in nlu.YES or text == "confirm total"):
-            if not self.state.get("pending"):
-                return question("Please review your cart before confirming an order.")
-            required = "confirm total" if self.state.get("second") else "confirm order"
-            if text != required:
-                return message("voice_check", f'For checkout, say “{required}” or use the button below.',
-                               second=bool(self.state.get("second")))
+        voice_approval = explicit_voice_yes or (not voice and text in nlu.YES and self.state.get("voice_required"))
+        if voice_approval and self.state.get("pending"):
+            # Both ordinary and high-value voice orders require two distinct user turns.
+            # The commerce preview remains revision-bound and single-use.
+            cart = await self.call("view_cart")
+            if (cart["revision"] != self.state.get("revision") or
+                    not cart["items"] or time.time() >= self.state.get("preview_expiry", 0)):
+                self.state.clear()
+                return question("Your order preview changed or expired. Say review order to start again.")
+            if not self.state.get("second") and not self.state.get("voice_stage"):
+                if cart["total"] > HIGH_VALUE:
+                    return await self.consent(self.state.pop("pending"))
+                self.state["voice_stage"] = 1
+                return message("voice_check", f"Final check: {show_cart(cart)} for ₹{cart['total']:,}. "
+                               "Shall I place this order?", second=True, confirmation_step=2, cart=cart)
             text = "yes"
+        elif voice and text in nlu.YES and self.state.get("pending"):
+            # A normalization/fuzzy transformation must never authorize checkout.
+            return question("I didn’t hear a clear confirmation. Say yes or confirm order.")
+        elif explicit_voice_yes and text not in nlu.YES:
+            # An order command with no pending preview starts review, never checkout.
+            text = "review order"
         pending = self.state.pop("pending", None)
         more = self.state.pop("offer_options", False)
         if text in nlu.YES:
@@ -212,6 +236,8 @@ class Genie:
             else:
                 return await self.consent(pending)
         self.state.pop("second", None)
+        self.state.pop("voice_stage", None)
+        self.state.pop("voice_required", None)
         if text in nlu.NO:
             return message("declined", "I won’t place the order. You can still edit your cart.")
         order_id = re.search(r"\bTG-[0-9a-f]{12}\b", raw, re.I)
