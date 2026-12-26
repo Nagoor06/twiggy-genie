@@ -97,6 +97,7 @@ test("A failed API turn stops rather than replaying a potentially completed muta
   }finally{h.stop();}
 });
 
+
 test("Accept a quick reply that repeats a short choice after speech ends", async()=>{
   const h=harness();
   try{

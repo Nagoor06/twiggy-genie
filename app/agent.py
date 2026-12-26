@@ -208,6 +208,7 @@ class Genie:
             return await self.change(cart, did, qty, "replace_cart")
         voice_approval = explicit_voice_yes or (not voice and text in nlu.YES and self.state.get("voice_required"))
         if voice_approval and self.state.get("pending"):
+            self.state["voice_required"] = True
             # Both ordinary and high-value voice orders require two distinct user turns.
             # The commerce preview remains revision-bound and single-use.
             cart = await self.call("view_cart")
@@ -225,9 +226,13 @@ class Genie:
         elif voice and text in nlu.YES and self.state.get("pending"):
             # A normalization/fuzzy transformation must never authorize checkout.
             return question("I didn’t hear a clear confirmation. Say yes or confirm order.")
-        elif explicit_voice_yes and text not in nlu.YES:
-            # An order command with no pending preview starts review, never checkout.
-            text = "review order"
+        elif explicit_voice_yes and not self.state.get("pending"):
+            # No pending review: explicit order commands start a preview; bare
+            # approval cannot create anything or replay a completed checkout.
+            if self.state.get("offer_options"):
+                text = "show options"
+            elif text != "preview order":
+                return question("Please review your cart before confirming an order.")
         pending = self.state.pop("pending", None)
         more = self.state.pop("offer_options", False)
         if text in nlu.YES:

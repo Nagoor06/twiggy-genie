@@ -16,7 +16,7 @@ jobs:
       - run: node --check app/static/explore.js
       - run: node --check app/static/ui.js
       - run: node --check app/static/voice.js
-      - run: node --test tests/voice_state.test.cjs
+      - run: node --test tests/voice_state.test.cjs tests/voice_check.cjs
       - run: python -m unittest discover -v
       - run: python evaluate.py
       - run: python -m playwright install --with-deps chromium

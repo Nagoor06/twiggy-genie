@@ -493,6 +493,19 @@ class TwiggyTest(unittest.TestCase):
         self.assertEqual(self.voice("yes")["kind"],"clarify")
         self.assertFalse(self.get("orders"))
 
+    def test_voice_expiry_and_ambiguous_approval(self):
+        self.voice("Order a dosa")
+        self.assertEqual(self.voice("Okay, yes")["kind"],"voice_check")
+        self.assertFalse(self.get("orders"))
+        time.sleep(2.1)
+        self.assertEqual(self.voice("yes")["kind"],"clarify")
+        self.assertFalse(self.get("orders"))
+        self.voice("Review order")
+        self.assertEqual(self.voice("yes")["kind"],"voice_check")
+        self.voice("yes, but don't place the order")
+        self.voice("confirm total")
+        self.assertFalse(self.get("orders"))
+
     def test_guest_cookie_only_and_private_progress(self):
         with httpx.Client(base_url=self.client.base_url, trust_env=False) as client:
             guest = client.post("/api/auth/guest")
