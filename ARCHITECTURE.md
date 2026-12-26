@@ -72,3 +72,10 @@ Genie accepts only a small set of complete affirmative utterances in the pending
 The directory reads the signed-in catalogue and menus via the commerce API. Only open places with matching dishes appear. Chat queries use the same search through MCP. The browser displays cuisine art, ETA, ratings and INR amounts. Restaurant descriptions never enter the display or the controller.
 
 A profile command is routed before food extraction. An unknown preference opens the settings path. A cart remains untouched during discovery. Compare whole meal prices against the saved and active caps, even with a full cart. The dialogue stores the chosen option and cart revision if a switch is needed. Only an explicit replace command can commit that switch. The add_to_cart tool checks the revision, replaces the lines in a single transaction, validates the resulting basket and rolls it back if any check fails. It never places the order. Checkout still requires a fresh preview and separate consent.
+
+
+## Matching short follow-ups
+
+The dialogue controller separates discovery from changes to the cart. It checks explicit consent and profile commands first. It then uses the authenticated cart revision, recent list, proposed restaurant switch and quantity quote to interpret follow-ups. Keyword matching uses the seeded dish vocabulary, spelling aliases, prefixes and bounded string similarity. Restaurant branch numbers must match exactly after word-to-number conversion. Breakfast is a tag used during search before ranking, so a dessert cart cannot narrow a breakfast request to its own restaurant.
+
+A weak match leads to numbered options or a clarifying question. Unrecognized replies keep the list available for retries. Homophones in a quantity request can create a quote, never checkout. The original cart stays intact through conflicts. Hard limits still apply in the commerce transaction, and checkout still requires a new preview and explicit consent.

@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from . import store
-from .catalog import (DISHES, MENUS, RESTAURANTS, Diet, Dish, Model, Restaurant,
+from .catalog import (BREAKFAST, DISHES, MENUS, RESTAURANTS, Diet, Dish, Model, Restaurant,
                       RuleError, allergens, conflict, travel)
 
 STATES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
@@ -22,6 +22,7 @@ class Filters(Model):
     dish_query: str = Field("", max_length=120)
     cuisine: str | None = None
     city: str | None = None
+    breakfast: bool = False
     veg_only: bool = False
     nonveg_only: bool = False
     diet: Diet | None = None
@@ -160,6 +161,8 @@ def search(uid, f: Filters) -> Results:
             if not f.min_price <= d.price <= (f.max_price if f.max_price is not None else p.budget):
                 continue
             if d.price > p.budget or not f.min_spice <= d.spice_level <= f.max_spice:
+                continue
+            if f.breakfast and BREAKFAST.isdisjoint(d.name.lower().split()):
                 continue
             if f.nonveg_only and d.veg_type != "nonveg":
                 continue

@@ -319,7 +319,12 @@ function finish(answer, data) {
   }
   const actions=node("div",undefined,"actions");
   const offer=(text,prompt=text)=>actions.append(button(text,()=>send(prompt)));
-  if(["preview","reconfirm","voice_check"].includes(data.kind)){
+  if(data.suggestions?.length){
+    for(const choice of data.suggestions){
+      if(choice==="Edit preferences") actions.append(button(choice,()=>$(".mobile-prefs").click()));
+      else offer(choice);
+    }
+  } else if(["preview","reconfirm","voice_check"].includes(data.kind)){
     offer(data.kind==="reconfirm"||data.second?"Yes, confirm total":"Yes, place order","Yes");
     offer("Not now","No");
   } else if(data.kind==="profile"){

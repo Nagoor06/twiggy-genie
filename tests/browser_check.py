@@ -268,9 +268,49 @@ def check_screenshots(browser,url):
     print("Screenshot prompts passed in sequence with simulated speech and no order.")
 
 
+def check_keyword_chat(browser, url):
+    page, errors=new_page(browser,url,390,844,SPEECH)
+    page.locator("#mic").click()
+    for words, expected in [
+        ("add fruit custard", "Fruit Custard"),
+        ("hello", "Hi!"),
+        ("yeah I would like to have a breakfast", "Breakfast"),
+        ("yeah okay bro other restaurants and add break upon", "Chaat Hub 1"),
+        ("chat have one", "menu at Chaat Hub 1"),
+        ("chat up 1", "menu at Chaat Hub 1"),
+        ("no mind", "unchanged"),
+        ("delete my card", "clear your"),
+        ("add dosa to my card", "Replace your"),
+        ("make it to", "₹544"),
+        ("make it for", "₹1,088"),
+        ("make it 5", "₹1,360"),
+        ("problem you could exceed", "Set my budget to ₹1360")
+    ]:
+        expect(page.locator("#voice-state")).to_have_text("Listening",timeout=10000)
+        page.evaluate("(phrase) => window.say(phrase)",words)
+        expect(page.locator("#voice-state")).to_have_text("Speaking",timeout=25000)
+        expect(page.locator(".reply").last).to_contain_text(expected)
+        expect(page.locator("#count")).to_have_text("1")
+        expect(page.locator("#mobile-budget")).to_have_text("₹500")
+        visible_layout(page)
+        if words in ["chat up 1", "make it to", "problem you could exceed"]:
+            capture(page, "spoken-"+words.replace(" ","-"))
+        page.evaluate("readDone()")
+    page.locator("#stop-voice").click()
+    page.locator("#mobile-cart").click()
+    expect(page.locator("#basket")).to_contain_text("Fruit Custard")
+    page.locator("#close-cart").click()
+    page.locator("#history").click()
+    expect(page.locator("#order-list")).to_contain_text("Your placed orders will appear here",timeout=20000)
+    assert not errors, errors
+    page.close()
+    print("Keyword replay passed 13 turns. Original cart and budget preserved. No orders.")
+
+
 def main():
     with running(TWIGGY_STEP_SECONDS="0.65") as client, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
+        check_keyword_chat(browser,str(client.base_url))
         check_discovery(browser,str(client.base_url))
         check_screenshots(browser,str(client.base_url))
         check_sizes(browser,str(client.base_url))

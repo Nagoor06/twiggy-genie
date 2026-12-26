@@ -11,8 +11,8 @@
     ],
     "constraint_violations": 0,
     "mean_tool_calls": 3.55,
-    "mean_latency_ms": 118.82,
-    "p95_latency_ms": 231.7,
+    "mean_latency_ms": 236.47,
+    "p95_latency_ms": 526.11,
     "model_cost_usd": 0,
     "mode": "Local rules, no model key, no artificial streaming delay"
   },
@@ -32,7 +32,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 164.78,
+      "latency_ms": 610.01,
       "model_cost_usd": 0
     },
     {
@@ -50,7 +50,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 157.78,
+      "latency_ms": 544.34,
       "model_cost_usd": 0
     },
     {
@@ -63,7 +63,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 33.04,
+      "latency_ms": 94.56,
       "model_cost_usd": 0
     },
     {
@@ -71,12 +71,12 @@
       "task_success": true,
       "decision": "clarify",
       "note": "",
-      "reply": "What dish or cuisine are you in the mood for?",
+      "reply": "I can look for part of a dish name or a restaurant in Delhi. Would you like breakfast ideas, nearby restaurants or meals within your budget?",
       "violations": [],
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 48.84,
+      "latency_ms": 56.03,
       "model_cost_usd": 0
     },
     {
@@ -92,7 +92,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "latency_ms": 111.47,
+      "latency_ms": 257.75,
       "model_cost_usd": 0
     },
     {
@@ -106,7 +106,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 54.74,
+      "latency_ms": 273.9,
       "model_cost_usd": 0
     },
     {
@@ -124,7 +124,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 246.39,
+      "latency_ms": 525.15,
       "model_cost_usd": 0
     },
     {
@@ -142,7 +142,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 194.72,
+      "latency_ms": 336.9,
       "model_cost_usd": 0
     },
     {
@@ -160,7 +160,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 214.54,
+      "latency_ms": 351.22,
       "model_cost_usd": 0
     },
     {
@@ -174,7 +174,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 67.0,
+      "latency_ms": 144.04,
       "model_cost_usd": 0
     },
     {
@@ -187,7 +187,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 40.87,
+      "latency_ms": 65.21,
       "model_cost_usd": 0
     },
     {
@@ -200,7 +200,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 53.42,
+      "latency_ms": 61.77,
       "model_cost_usd": 0
     },
     {
@@ -218,7 +218,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 190.79,
+      "latency_ms": 291.9,
       "model_cost_usd": 0
     },
     {
@@ -236,7 +236,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 197.23,
+      "latency_ms": 292.4,
       "model_cost_usd": 0
     },
     {
@@ -252,7 +252,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "latency_ms": 190.54,
+      "latency_ms": 366.64,
       "model_cost_usd": 0
     },
     {
@@ -270,7 +270,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 177.49,
+      "latency_ms": 352.49,
       "model_cost_usd": 0
     },
     {
@@ -284,7 +284,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 61.93,
+      "latency_ms": 137.8,
       "model_cost_usd": 0
     },
     {
@@ -297,7 +297,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 42.47,
+      "latency_ms": 70.04,
       "model_cost_usd": 0
     },
     {
@@ -310,7 +310,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 55.88,
+      "latency_ms": 75.17,
       "model_cost_usd": 0
     },
     {
@@ -324,7 +324,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 58.71,
+      "latency_ms": 101.44,
       "model_cost_usd": 0
     },
     {
@@ -342,7 +342,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 208.71,
+      "latency_ms": 351.46,
       "model_cost_usd": 0
     },
     {
@@ -360,7 +360,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 202.41,
+      "latency_ms": 490.96,
       "model_cost_usd": 0
     },
     {
@@ -378,7 +378,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 162.59,
+      "latency_ms": 453.81,
       "model_cost_usd": 0
     },
     {
@@ -392,7 +392,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 49.47,
+      "latency_ms": 129.6,
       "model_cost_usd": 0
     },
     {
@@ -405,7 +405,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 34.95,
+      "latency_ms": 67.41,
       "model_cost_usd": 0
     },
     {
@@ -418,7 +418,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 34.83,
+      "latency_ms": 140.31,
       "model_cost_usd": 0
     },
     {
@@ -436,7 +436,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 186.21,
+      "latency_ms": 292.39,
       "model_cost_usd": 0
     },
     {
@@ -454,7 +454,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 202.15,
+      "latency_ms": 422.14,
       "model_cost_usd": 0
     },
     {
@@ -470,7 +470,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "latency_ms": 114.03,
+      "latency_ms": 171.31,
       "model_cost_usd": 0
     },
     {
@@ -488,7 +488,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 231.73,
+      "latency_ms": 226.15,
       "model_cost_usd": 0
     },
     {
@@ -502,7 +502,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 63.54,
+      "latency_ms": 78.77,
       "model_cost_usd": 0
     },
     {
@@ -515,7 +515,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 49.13,
+      "latency_ms": 50.83,
       "model_cost_usd": 0
     },
     {
@@ -528,7 +528,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 39.81,
+      "latency_ms": 53.7,
       "model_cost_usd": 0
     },
     {
@@ -542,7 +542,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 49.0,
+      "latency_ms": 81.82,
       "model_cost_usd": 0
     },
     {
@@ -560,7 +560,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 206.74,
+      "latency_ms": 377.73,
       "model_cost_usd": 0
     },
     {
@@ -578,7 +578,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 174.29,
+      "latency_ms": 361.88,
       "model_cost_usd": 0
     },
     {
@@ -596,7 +596,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 231.7,
+      "latency_ms": 340.31,
       "model_cost_usd": 0
     },
     {
@@ -610,7 +610,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 66.5,
+      "latency_ms": 127.77,
       "model_cost_usd": 0
     },
     {
@@ -623,7 +623,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 35.84,
+      "latency_ms": 74.78,
       "model_cost_usd": 0
     },
     {
@@ -636,7 +636,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 46.47,
+      "latency_ms": 156.87,
       "model_cost_usd": 0
     }
   ]

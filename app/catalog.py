@@ -13,6 +13,9 @@ CENTRES = {
     "Delhi": (28.6139, 77.2090), "Hyderabad": (17.3850, 78.4867),
     "Chennai": (13.0827, 80.2707), "Pune": (18.5204, 73.8567),
 }
+# A meal is an explicit search filter, independent of the server's clock.
+BREAKFAST = frozenset({"idli", "dosa", "upma", "paratha", "vada", "bhature", "poha"})
+
 DIETS = {
     "veg": {"veg"}, "jain": {"veg"}, "eggetarian": {"veg", "egg"},
     "nonveg": {"nonveg", "egg", "veg"},

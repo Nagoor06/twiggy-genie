@@ -369,6 +369,80 @@ class TwiggyTest(unittest.TestCase):
         self.assertTrue(self.say("cheapest first")["options"])
         self.assertFalse(self.get("cart")["items"])
 
+    def test_spoken_breakfast_and_noisy_branch_names(self):
+        self.headers=token(self.client,diet="veg",budget=500)
+        baseline=self.say("add fruit custard")["cart"]
+        self.assertIn("Hi!", self.voice("hello")["text"])
+        meals=self.voice("yeah I would like to have a breakfast")
+        self.assertEqual(meals["kind"],"options")
+        self.assertTrue(all(catalog.BREAKFAST.intersection(o["name"].lower().split()) for o in meals["options"]))
+        shops=self.voice("yeah okay bro other restaurants and add break upon")
+        self.assertIn("R001",[r["id"] for r in shops["restaurants"]])
+        self.assertNotIn(baseline["restaurant"]["id"],[r["id"] for r in shops["restaurants"]])
+        self.assertIn("restaurant",self.voice("pardon me")["text"])
+        for name in ("chat have one","chat up 1","chaat hub"):
+            menu=self.voice(name)
+            self.assertIn("Chaat Hub 1",menu["text"])
+            self.assertTrue(all(d["restaurant_id"]=="R001" for d in menu["options"]))
+        self.assertEqual(self.voice("no mind")["kind"],"kept")
+        self.assertIn("Clear cart",self.voice("delete my card")["suggestions"])
+        self.assertEqual(self.get("cart"),baseline)
+        self.assertEqual(self.voice("add dosa to my card")["kind"],"switch")
+        for phrase, amount in [("make it to","544"),("make it for","1,088"),("make it 5","1,360")]:
+            warning=self.voice(phrase)
+            self.assertIn("Dosa",warning["text"])
+            self.assertIn(amount,warning["text"])
+        self.assertIn("Set my budget to ₹1360",self.voice("problem you could exceed")["suggestions"])
+        self.assertEqual(self.get("profile")["profile"]["budget"],500)
+        self.assertEqual(self.get("cart"),baseline)
+        self.assertFalse(self.get("orders"))
+
+    def test_quantity_followups_and_explicit_cap(self):
+        self.headers=token(self.client,diet="veg",budget=500)
+        self.voice("add dosa to my card")
+        self.assertEqual(self.voice("make it to")["kind"],"blocked")
+        self.assertIn("₹1,088",self.voice("make it for")["text"])
+        self.assertIn("₹1,360",self.voice("five")["text"])
+        self.assertIn("₹1,360",self.voice("no problem you can exceed")["text"])
+        self.assertEqual(self.get("profile")["profile"]["budget"],500)
+        reply=self.voice("set my budget to 1500")
+        self.assertIn("Make it 5",reply["suggestions"])
+        self.assertEqual(self.get("cart")["items"][0]["quantity"],1)
+        self.assertEqual(self.voice("make it to")["kind"],"clarify")
+        self.assertEqual(self.get("cart")["items"][0]["quantity"],1)
+        self.assertEqual(self.voice("two")["cart"]["items"][0]["quantity"],2)
+        self.assertFalse(self.get("orders"))
+
+    def test_fuzzy_discovery_keeps_constraints_and_confirmation(self):
+        self.headers=token(self.client,diet="veg",budget=500,allergens=["peanut"])
+        for raw in ["frut custerd","dossa","show me masla dos","idly","masala"]:
+            result=self.voice(raw)
+            self.assertEqual(result["kind"],"options",raw)
+            for dish in result["options"]:
+                self.assertEqual(dish["veg_type"],"veg")
+                self.assertNotIn("peanut",dish["allergens"])
+                self.assertLessEqual(dish["price"],500)
+            self.assertFalse(self.get("cart")["items"])
+        self.assertEqual(self.voice("no peanuts and no sesame")["kind"],"blocked")
+        self.assertFalse(self.get("cart")["items"])
+        self.assertEqual(self.voice("show me fruit")["kind"],"options")
+        self.assertIn("Fruit Custard",self.voice("custard please")["text"])
+        self.voice("conform order")
+        self.voice("confirm order")
+        self.assertFalse(self.get("orders"))
+
+    def test_retry_keeps_context_and_protects_edits(self):
+        opts=self.say("show options")["options"]
+        follow=self.say("come again please")
+        self.assertIn(opts[0]["name"],follow["text"])
+        chosen=self.say("option two")
+        self.assertEqual(chosen["cart"]["items"][0]["id"],opts[1]["id"])
+        self.assertIn("Review cart", self.say("something unclear")["suggestions"])
+        self.say("delete my credit card")
+        self.assertEqual(self.get("cart"),chosen["cart"])
+        self.say("clear cart")
+        self.assertFalse(self.get("cart")["items"])
+
     def test_spoken_confirmation(self):
         self.assertEqual(self.voice("Order a dosa")["kind"],"preview")
         self.assertEqual(self.voice("Yes.")["kind"],"voice_check")

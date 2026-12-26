@@ -142,17 +142,22 @@ function createVoice({send, busy, notify, ready}) {
     const confirmation = ["preview", "voice_check", "reconfirm"].includes(result.kind);
     const phrase = result.kind === "reconfirm" || result.second ? "confirm total" : "confirm order";
     pending = confirmation ? 'Say “' + phrase + '” or “not now”' : "";
+    if (result.suggestions?.length) pending = "Try “" + result.suggestions[0] + "”";
+    if (result.kind === "switch") pending = "Say “replace cart” or “keep cart”";
+    if (result.options?.length) pending = "Say a dish name or number";
+    if (result.restaurants?.length) pending = "Say a restaurant name or number";
     if (active) armIdle();
     if (!speaker || !synth || document.hidden) return resume();
     quiet();
     let line = result.text.replaceAll("₹", "rupees ");
     if (result.options?.length) {
       const names=result.options.map((d,i)=>(i+1)+". "+d.name+", "+(d.price*result.portions)+" rupees.");
-      line=names.join(" ")+" Choose a number or say more options.";
+      const lead = result.text.split(" Choose by")[0];
+      line=lead+" "+names.join(" ")+(result.more?" Choose a number or say more options.":" Choose by name or number.");
     } else if (result.restaurants?.length) {
       line=result.restaurants.slice(0,3).map((r,i)=>(i+1)+". "+r.name+", "+r.eta_minutes+" minutes.").join(" ")+" Which menu should I open?";
     }
-    if (active && pending && result.kind !== "voice_check") line += " " + pending;
+    if (active && confirmation && result.kind !== "voice_check") line += " " + pending;
     const utterance = new SpeechSynthesisUtterance(line);
     speech = utterance;
     utterance.lang = "en-IN";

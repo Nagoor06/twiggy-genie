@@ -39,7 +39,7 @@ def who(ctx: Context) -> str:
 @server.tool()
 def search_restaurants(
     ctx: Context, query: str = "", dish_query: str = "", cuisine: str | None = None, city: str | None = None,
-    veg_only: bool = False, nonveg_only: bool = False, diet: Diet | None = None, exclude_allergens: list[str] | None = None,
+    breakfast: bool = False, veg_only: bool = False, nonveg_only: bool = False, diet: Diet | None = None, exclude_allergens: list[str] | None = None,
     min_rating: float = 0, min_price: int = 0, max_price: int | None = None,
     max_eta_minutes: int | None = None, min_spice: int = 0, max_spice: int = 5, limit: int = 20,
 ) -> shop.Results:
@@ -49,7 +49,7 @@ def search_restaurants(
     Dietary filters only narrow the profile. Up to five matching dishes per restaurant.
     """
     return shop.search(who(ctx), shop.Filters(
-        query=query, dish_query=dish_query, cuisine=cuisine, city=city, veg_only=veg_only, nonveg_only=nonveg_only, diet=diet,
+        query=query, dish_query=dish_query, cuisine=cuisine, city=city, breakfast=breakfast, veg_only=veg_only, nonveg_only=nonveg_only, diet=diet,
         exclude_allergens=exclude_allergens or [], min_rating=min_rating, min_price=min_price,
         max_price=max_price, max_eta_minutes=max_eta_minutes, min_spice=min_spice,
         max_spice=max_spice, limit=limit))
