@@ -68,9 +68,9 @@ jobs:
                   assert not errors, errors
                   print(f"{width}x{height} passed. A guest declined the preview. No orders created.")
                   page.close()
-              from tests.browser_check import check_voice, check_discovery, check_screenshots
+              from tests.browser_check import check_voice, check_discovery, check_screenshots, check_keyword_chat
               direct = browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
-              direct.goto(os.environ["DEMO_URL"]+"/?v=3#restaurants",timeout=90000)
+              direct.goto(os.environ["DEMO_URL"]+"/?v=4#restaurants",timeout=90000)
               expect(direct.locator("#places .place").first).to_be_visible(timeout=25000)
               expect(direct.locator("#town")).to_have_text("Bengaluru")
               print("Open restaurants on direct link",direct.locator("#places .place").count())
@@ -78,5 +78,6 @@ jobs:
               check_discovery(browser, os.environ['DEMO_URL'], sizes=(390,))
               check_screenshots(browser, os.environ['DEMO_URL'])
               check_voice(browser, os.environ["DEMO_URL"])
+              check_keyword_chat(browser, os.environ["DEMO_URL"])
               browser.close()
           PY
