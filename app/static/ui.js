@@ -1,6 +1,8 @@
 "use strict";
 const $ = selector => document.querySelector(selector);
 const paths = {
+  home:"M3 11 12 3l9 8v10h-6v-7H9v7H3Z",
+  store:"M3 10 5 4h14l2 6q-2 5-6 1-3 4-6 0-4 4-6-1Zm2 3v8h14v-8m-9 8v-5h4v5",
   sparkles: "M9 5Q10 14 18 14Q10 15 9 23Q8 15 1 14Q8 14 9 5ZM18 1Q18 6 23 6Q18 7 18 12Q17 7 13 6Q17 6 18 1Z",
   pin: "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   down:"m6 9 6 6 6-6", up:"M12 20V4m-7 7 7-7 7 7", arrow:"M5 19 19 5M6 5h13v13",
@@ -51,6 +53,7 @@ $("#stop-voice").onclick = () => voice.stop();
 const smallScreen = matchMedia("(max-width: 880px)");
 const sheet = $("#cart-sheet");
 const viewport = window.visualViewport;
+const discover = createDiscovery();
 function fitScreen() {
   if (!viewport || Math.abs(viewport.scale - 1) > .02) return;
   const root = document.documentElement;
@@ -128,6 +131,7 @@ function renderCart(c) {
   $("#cart-peek span").textContent=count+(count===1?" item":" items")+" · "+money(c.total);
   $("#total-items").textContent=count+" item"+(count===1?"":"s");
   $("#empty").hidden=count>0;
+  $("#browse-empty").hidden=count>0;
   const box=$("#basket");
   box.hidden=!count;
   box.replaceChildren();
@@ -155,6 +159,7 @@ async function boot(){
   }
   await refresh();
   profile();
+  discover.load();
   for(const order of await api("orders")){
     if(!["CANCELLED","DELIVERED"].includes(order.status))watch(order);
   }
@@ -196,7 +201,7 @@ $("#settings").onsubmit=async e=>{
   try {
     data=await api("profile",body,"PUT");
     $("#profile").close();
-    profile(); disableActions(); voice.clear(); await refresh();
+    profile(); disableActions(); voice.clear(); await refresh(); discover.load();
     notify("Preferences saved");
   } catch(err){notify(err);}
 };
@@ -232,10 +237,18 @@ $("#history").onclick=async()=>{
     modal($("#orders"));
   }catch(err){notify(err);}
 };
-function scrollEnd(){$("#timeline").scrollTop=$("#timeline").scrollHeight;}
+function scrollEnd(){
+  if(!discover.isChat())return;
+  const tl=$("#timeline"), last=$("#messages").lastElementChild;
+  tl.scrollTop=tl.scrollHeight;
+  if(last && last.offsetHeight>tl.clientHeight-16){
+    const gap=last.getBoundingClientRect().top-tl.getBoundingClientRect().top;
+    if(gap<0)tl.scrollTop+=gap-8;
+  }
+}
 function watch(order) {
   if(watchers.has(order.order_id))return;
-  $("#welcome").hidden=true;
+  discover.navigate("talk");
   const badge=node("div","Tracking "+order.order_id+"…","live");
   $("#messages").append(badge);
   const s=new EventSource("/api/orders/"+order.order_id+"/events");
@@ -262,14 +275,21 @@ function watch(order) {
 function disableActions(){
   document.querySelectorAll(".actions button,.option").forEach(el=>el.disabled=true);
 }
+function foodType(d) {
+  return {veg:"Veg",egg:"Egg",nonveg:"Non-veg"}[d.veg_type];
+}
 function illustration(dish) {
-  const kind=/cake|sweet|dessert|ice cream|gulab|brownie|kheer|barfi|jalebi/i.test(dish.name)?"sweet":
-    dish.spice_level>=4?"spicy":/salad|idli|bowl|rice|soup|veg/i.test(dish.name)?"light":"surprise";
+  const label=dish.cuisine || dish.name;
+  const kind=/dessert|sweet|cake|ice cream|gulab|brownie|kheer|barfi|jalebi|chikki|rasgulla/i.test(label)?"sweet":
+    /dosa|south indian|idli|vada|uttapam/i.test(label)?"dosa":
+    /biryani|rice|pulao|khichdi/i.test(label)?"rice":
+    /north indian|curry|butter|paneer|rogan|chicken|dal|seafood/i.test(label)?"curry":
+    /healthy|salad|bowl|sprout|light/i.test(label)?"light":"spicy";
   const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
   const use=document.createElementNS(svg.namespaceURI,"use");
   svg.setAttribute("aria-hidden","true");
   svg.setAttribute("class","dish-art "+kind);
-  use.setAttribute("href","/static/food.svg#"+kind);
+  use.setAttribute("href","/static/food.svg?v=3#"+kind);
   svg.append(use);
   return svg;
 }
@@ -282,6 +302,10 @@ function receipt(cart) {
   card.append(heading);
   for(const item of cart.items)card.append(row(item.quantity+" × "+item.name,money(item.subtotal)));
   card.append(row("Total",money(cart.total),"receipt-total"));
+  const meter=node("progress");
+  meter.max=cart.budget;meter.value=cart.total;
+  meter.setAttribute("aria-label","Budget used");
+  card.append(meter,node("small",money(cart.budget-cart.total)+" left in your "+money(cart.budget)+" budget"));
   return card;
 }
 function finish(answer, data) {
@@ -298,14 +322,44 @@ function finish(answer, data) {
   if(["preview","reconfirm","voice_check"].includes(data.kind)){
     offer(data.kind==="reconfirm"||data.second?"Yes, confirm total":"Yes, place order","Yes");
     offer("Not now","No");
-  } else if(data.kind==="blocked"&&cart.items.length)offer("Review order","Preview order");
-  else if(["refuse","unavailable","clarify"].includes(data.kind))offer("Show options","Show me options");
-  if(data.options)for(const dish of data.options){
-    const option=button("",()=>send("Add "+dish.id,false,"Add "+dish.name),"option");
-    const detail=node("span",dish.name);
-    detail.append(node("small",dish.restaurant+" · "+dish.eta_minutes+" min · ★ "+dish.rating));
-    option.append(illustration(dish),detail,node("b",money(dish.price)+" +"));
-    answer.append(option);
+  } else if(data.kind==="profile"){
+    const info=node("div",undefined,"saved");
+    info.append(icon("leaf"),node("strong",data.settings.diet),node("span",data.settings.city+" · "+money(data.settings.budget)));
+    answer.append(info);
+    offer("Show options","Show me the options");
+    actions.append(button("Edit preferences",()=>$(".mobile-prefs").click()));
+  } else if(data.kind==="switch"){
+    offer("Replace cart");offer("Keep cart");
+  } else if(data.kind==="profile_conflict"){
+    offer("Review cart","Review order");offer("Clear cart");
+    actions.append(button("Edit preferences",()=>$(".mobile-prefs").click()));
+  } else if(data.kind==="diet_prompt" || data.kind==="no_options"){
+    actions.append(button("Edit preferences",()=>$(".mobile-prefs").click()),button("New chat",()=>$("#new").click()));
+  } else if(data.kind==="restaurants"){
+    const shops=node("div",undefined,"places");
+    shops.append(...data.restaurants.slice(0,3).map(discover.card));
+    answer.append(shops);
+    actions.append(button("All restaurants",discover.openList));
+  } else if(data.kind==="kept" || data.kind==="declined" || data.kind==="blocked"){
+    if(cart.items.length)offer("Review cart","Review order");
+    offer("Show options","Show me options");
+    actions.append(button("Restaurants",discover.openList));
+  } else if(["refuse","unavailable","clarify","cart","over_budget"].includes(data.kind)){
+    offer("Show options","Show me options");actions.append(button("Restaurants",discover.openList));
+  }
+  if(data.options){
+    const grid=node("div",undefined,"picks");
+    for(const [i,dish] of data.options.entries()){
+      const option=button("",()=>send("Add "+dish.id,false,"Choose "+dish.name),"option");
+      const detail=node("span",dish.name);
+      detail.append(node("small",dish.restaurant),node("small",foodType(dish)+" · "+dish.eta_minutes+" min · ★ "+dish.rating));
+      const price=money(dish.price*data.portions);
+      option.append(node("i",String(i+1),"ordinal"),illustration(dish),detail,node("b",(data.portions>1?data.portions+" × · ":"")+price+" →"));
+      grid.append(option);
+    }
+    answer.append(grid);
+    if(data.more)offer("More options");
+    offer("Cheapest first");offer("Fastest first");
   }
   if(actions.childElementCount)answer.append(actions);
   if(data.kind==="placed")watch(data.order);
@@ -313,13 +367,14 @@ function finish(answer, data) {
 
 async function send(raw, fromVoice=false, visibleText=""){
   const message=raw.trim();
-  if(!message||busy)return;
+  if(!message)return;
+  if(busy)return notify("Genie is finishing the last request.");
   if(!data||!cart)return notify("Still connecting. Try again shortly.");
   busy=true;
   voice.thinking();
   $("#send").disabled=true;
   sheet.close();
-  $("#welcome").hidden=true;
+  discover.navigate("talk");
   disableActions();
   const input=$("#prompt");
   if(!fromVoice && smallScreen.matches)input.blur();
@@ -377,6 +432,9 @@ async function send(raw, fromVoice=false, visibleText=""){
     if(!result && err.message.startsWith("Session expired"))
       answer.append(button("Refresh",()=>location.reload(),"secondary"));
   }finally{
+    if(result?.kind==="profile"){
+      try{data=await api("profile");profile();discover.load();}catch(e){notify(e);}
+    }
     await refresh().catch(notify);
     busy=false;
     answer.querySelectorAll("button").forEach(el=>el.disabled=false);
@@ -399,7 +457,7 @@ $("#new").onclick=async()=>{
   voice.clear();
   try{
     await api("chat/reset",{});
-    $("#messages").replaceChildren();$("#welcome").hidden=false;
+    $("#messages").replaceChildren();discover.navigate("home");
     for(const watcher of watchers.values())watcher.close();
     watchers.clear();
     $("#timeline").scrollTop=0;

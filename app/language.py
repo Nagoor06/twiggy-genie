@@ -30,7 +30,7 @@ def normalize(message):
     for key, word in {"biryanis": "biryani", "dosas": "dosa", "idlis": "idli",
                       "teekha": "spicy", "tikha": "spicy", "teekhi": "spicy",
                       "meetha": "dessert", "jaldi": "quick", "kam spicy": "less spicy",
-                      "shakahari": "vegetarian", "anda": "egg", "non veg": "nonveg"}.items():
+                      "shakahari": "vegetarian", "anda": "egg", "non veg": "nonveg", "non vegetarian": "nonveg", "nonvegetarian": "nonveg"}.items():
         text = re.sub(rf"\b{key}\b", word, text)
     return " ".join(text.strip(" .,!?").split())
 
@@ -89,6 +89,8 @@ def limits(text, previous):
 
 def preferences(text):
     result = {}
+    if re.search(r"\bnonveg\b", text):
+        result["nonveg_only"] = True
     if re.search(r"\b(mild|less spicy|light|not spicy|no spice|no heat|no chilli|low spice)\b", text):
         result["max_spice"] = 2
     elif re.search(r"\b(spicy|hot|fiery)\b", text):
@@ -165,3 +167,28 @@ async def interpret(message):
             return hint.model_dump(exclude_defaults=True)
     except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError):
         return {}
+
+
+def profile_command(text):
+    """Only explicit, complete profile instructions may edit saved preferences."""
+    text = re.sub(r"^(?:please |can you |could you )+", "", text).removesuffix(" please").strip()
+    text = re.sub(r"\bnon\s*vegetarian\b", "nonveg", text)
+    start = r"(?:update|set|change|switch|make|save)(?: my| the)? "
+    diet = r"(?:diet(?:ary)?(?: preferences?)?|food preferences?|preferences?|profile)"
+    m = re.fullmatch(start + r"(?:" + diet + r" )?(?:to |as |me )?(nonveg|veg|vegetarian|jain|eggetarian)", text)
+    if m:
+        return {"diet": {"vegetarian": "veg"}.get(m[1], m[1])}
+    m = re.fullmatch(start + r"budget (?:to |at |as )?(?:₹|rs\.? ?|rupees )?(\d+)(?: rupees| rs)?", text)
+    if m and 1 <= int(m[1]) <= 100000:
+        return {"budget": int(m[1])}
+    m = re.fullmatch(start + r"(?:delivery )?(?:location|city) (?:to )?([a-z ]+)", text)
+    if m:
+        from .catalog import CENTRES
+        city = {"bangalore": "Bengaluru", "new delhi": "Delhi"}.get(m[1], m[1].title())
+        if city in CENTRES:
+            return {"city": city}
+    if re.match(start + r"(?:" + diet + r"|budget|city|location|address|allergies|allergens)\b", text):
+        return {}
+    if re.fullmatch(r"(?:(?:show|view|check|what are|what is) )?(?:my )?(?:" + diet + r"|budget|city|allergies|allergens)", text):
+        return {}
+    return None

@@ -23,6 +23,7 @@ class Filters(Model):
     cuisine: str | None = None
     city: str | None = None
     veg_only: bool = False
+    nonveg_only: bool = False
     diet: Diet | None = None
     exclude_allergens: list[str] = Field(default_factory=list)
     min_rating: float = Field(0, ge=0, le=5)
@@ -74,7 +75,7 @@ class Cart(Model):
 class Edit(Model):
     dish_id: str
     quantity: int = Field(1, ge=0, le=99, strict=True)
-    mode: Literal["add", "set", "swap", "clear"] = "add"
+    mode: Literal["add", "set", "swap", "clear", "replace_cart"] = "add"
     replace_dish_id: str | None = None
     expected_revision: int | None = None
     max_total: int | None = Field(None, ge=0)
@@ -84,6 +85,8 @@ class Edit(Model):
 
     @model_validator(mode="after")
     def valid(self):
+        if self.mode == "replace_cart" and self.expected_revision is None:
+            raise RuleError("Choose a replacement after reviewing your current cart.")
         if not self.quantity and self.mode not in ("set", "clear"):
             raise RuleError("Quantity must be positive. Use set with zero to remove.")
         if self.mode == "swap" and not self.replace_dish_id:
@@ -158,6 +161,8 @@ def search(uid, f: Filters) -> Results:
                 continue
             if d.price > p.budget or not f.min_spice <= d.spice_level <= f.max_spice:
                 continue
+            if f.nonveg_only and d.veg_type != "nonveg":
+                continue
             if f.veg_only and d.veg_type != "veg" or conflict(d, p, f.diet, exclude):
                 continue
             eta = minutes + d.prep_minutes
@@ -224,6 +229,8 @@ def edit(uid, op: Edit) -> Cart:
         else:
             if did not in DISHES:
                 raise RuleError("Unknown dish.")
+            if op.mode == "replace_cart":
+                c.execute("DELETE FROM cart WHERE uid=?", (uid,))
             if op.mode == "swap":
                 removed = c.execute("DELETE FROM cart WHERE uid=? AND dish=?",
                                     (uid, op.replace_dish_id.upper()))
@@ -310,3 +317,17 @@ def track(uid, order_id=None, cancel=False) -> Order:
             c.execute("UPDATE orders SET cancelled=? WHERE uid=? AND id=?", (time.time(), uid, order.order_id))
             order.status = "CANCELLED"
         return order
+
+
+def change_preference(uid, current, changes):
+    """Keep a valid cart during a conversational edit, otherwise roll back both."""
+    with store.transaction(True) as c:
+        if store.profile(c, uid) != current:
+            raise RuleError("Your settings changed. Check your preferences and try again.")
+        if "city" in changes and changes["city"] != current.city:
+            changes = dict(changes, address="City centre", lat=None, lng=None)
+        new = type(current).model_validate({**current.model_dump(), **changes})
+        if current != new:
+            c.execute("UPDATE users SET profile=?,conversation='{}' WHERE id=?", (new.model_dump_json(), uid))
+            store.invalidate(c, uid)
+        return new, snapshot(c, uid)

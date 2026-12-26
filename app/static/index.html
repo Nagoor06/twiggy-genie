@@ -6,9 +6,11 @@
   <meta name="theme-color" content="#fffcf7">
   <title>Twiggy Genie · What's cooking?</title>
   <link rel="icon" href="/static/genie.svg">
-  <link rel="stylesheet" href="/static/style.css">
-  <script defer src="/static/voice.js"></script>
-  <script defer src="/static/ui.js"></script>
+  <link rel="stylesheet" href="/static/style.css?v=3">
+  <link rel="stylesheet" href="/static/market.css?v=3">
+  <script defer src="/static/voice.js?v=3"></script>
+  <script defer src="/static/explore.js?v=3"></script>
+  <script defer src="/static/ui.js?v=3"></script>
 </head>
 <body>
 <header>
@@ -27,8 +29,18 @@
 </button>
 <main>
   <section class="chat" aria-label="Chat with Genie">
+    <nav class="tabs" aria-label="Explore Twiggy">
+      <button data-page="home" aria-pressed="true"><i data-icon="home"></i>Home</button>
+      <button data-page="places" aria-pressed="false"><i data-icon="store"></i>Restaurants</button>
+      <button data-page="talk" aria-pressed="false"><i data-icon="sparkles"></i>Chat</button>
+    </nav>
     <div id="timeline">
       <div id="welcome">
+        <section class="banner">
+        <div class="intro">
+          <h1>What are you<br><em>craving?</em></h1>
+          <button id="talk-now"><i data-icon="mic"></i><span>Talk to Genie</span></button>
+        </div>
         <div class="hero-art" aria-hidden="true">
           <svg viewBox="0 0 330 160" class="orbit">
             <ellipse cx="165" cy="85" rx="134" ry="44" transform="rotate(-10 165 85)" stroke="#f3ae79" stroke-dasharray="2 7" stroke-linecap="round" stroke-width="2" fill="none"/>
@@ -46,15 +58,34 @@
           </svg>
           <img src="/static/genie.svg" width="196" height="136" alt="">
         </div>
-        <h1>What are you <em>craving?</em></h1>
-        <p>Choose a favorite or ask Genie by voice.</p>
+        </section>
         <div class="ideas">
           <button data-send="Something spicy under ₹300"><i data-icon="arrow"></i><svg><use href="/static/food.svg#spicy"/></svg><span>Spicy &amp; bold</span><small>Under ₹300</small></button>
           <button data-send="A light, mild meal"><i data-icon="arrow"></i><svg><use href="/static/food.svg#light"/></svg><span>Light bites</span><small>Mild &amp; fresh</small></button>
           <button data-send="Find me a dessert under ₹200"><i data-icon="arrow"></i><svg><use href="/static/food.svg#sweet"/></svg><span>Sweet treats</span><small>Under ₹200</small></button>
           <button data-send="Surprise me with a meal for this time of day"><i data-icon="arrow"></i><svg><use href="/static/food.svg#surprise"/></svg><span>Surprise me</span><small>Genie’s pick</small></button>
         </div>
+        <div class="section-line"><h2>Open near you</h2><button class="plain" id="see-all">View all <i data-icon="arrow"></i></button></div>
+        <div id="nearby" class="places" aria-live="polite">Finding open restaurants…</div>
       </div>
+      <section id="explore" hidden aria-label="Restaurants and menus">
+        <div id="directory">
+          <h2>Restaurants in <span id="town"></span></h2>
+          <div class="filters">
+            <input type="search" id="find" aria-label="Search restaurants or cuisines" placeholder="Restaurant or cuisine…">
+            <select id="sort" aria-label="Sort restaurants">
+              <option value="rating">Top rated</option><option value="eta_minutes">Fastest</option><option value="min_price">Lowest price</option>
+            </select>
+          </div>
+          <div id="cuisines"></div>
+          <div class="section-line"><strong id="matches" aria-live="polite"></strong><button data-edit class="plain">Preferences</button></div>
+          <div class="places" id="places"></div>
+        </div>
+        <div id="menu-view" hidden>
+          <button id="back" class="plain">← All restaurants</button>
+          <div id="menu-list" aria-live="polite"></div>
+        </div>
+      </section>
       <section id="messages" aria-live="polite" aria-label="Conversation"></section>
     </div>
     <div class="dock">
@@ -65,7 +96,7 @@
         <button type="button" id="stop-voice" aria-label="End voice chat">End</button>
       </div>
       <form id="composer">
-        <textarea id="prompt" rows="1" maxlength="1000" aria-label="Message Genie" placeholder="Ask Genie for food…"></textarea>
+        <textarea id="prompt" rows="1" maxlength="1000" aria-label="Message Genie" placeholder="Ask Genie…"></textarea>
         <button type="button" class="plain" id="mic" aria-label="Start hands-free voice chat" title="Start hands-free voice chat"><i data-icon="mic"></i><span class="stop-square"></span></button>
         <button id="send" aria-label="Send message"><i data-icon="up"></i></button>
       </form>
@@ -91,8 +122,9 @@
         </g>
       </svg>
       <h3>Your cart is empty</h3>
-      <p>Tell Genie what you’re craving<br>to add your first dish.</p>
+      <p>Browse a menu or ask Genie<br>to find your next meal.</p>
     </div>
+    <button id="browse-empty" class="secondary">Explore restaurants</button>
     <div id="basket" hidden></div>
     <div id="prefs">
       <div class="row"><h3>Your preferences</h3><button class="plain" data-edit><i data-icon="edit"></i>Edit</button></div>

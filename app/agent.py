@@ -4,7 +4,7 @@ import re
 from . import language as nlu
 from . import store
 from .catalog import DISHES, RuleError, conflict
-from .commerce import customer
+from .commerce import change_preference, customer
 from .protocol import connected, invoke
 
 
@@ -79,8 +79,62 @@ class Genie:
                                   replace_dish_id=replace, expected_revision=cart["revision"], **rules)
         return await self.preview(updated, prefix)
 
+    def settings(self, patch):
+        self.state.clear()
+        names = {"veg": "Vegetarian", "nonveg": "Non-vegetarian", "jain": "Jain", "eggetarian": "Eggetarian"}
+        if patch:
+            try:
+                self.profile, cart = change_preference(self.uid, self.profile, patch)
+            except RuleError as exc:
+                return message("profile_conflict", f"{exc} I kept your original preferences. "
+                               "Review your cart or clear it before changing settings.")
+            suffix = " I kept your cart." if cart.items else " Nothing added to your cart."
+            if "diet" in patch:
+                label = "Diet set to " + names[self.profile.diet] + "."
+            elif "budget" in patch:
+                label = f"Budget set to ₹{self.profile.budget}."
+            else:
+                label = f"Delivery city set to {self.profile.city}."
+        else:
+            label, suffix = "Here are your current preferences.", " Use Edit to make changes."
+        return message("profile", label + suffix, settings={
+            "diet": names[self.profile.diet], "budget": self.profile.budget,
+            "city": self.profile.city, "allergens": self.profile.allergens})
+
+    async def choose(self, cart, dish, qty):
+        """An option is a quote. Changing restaurants needs separate consent."""
+        if cart["items"]:
+            cap = min(cart["budget"], self.state["rules"].get("max_total", cart["budget"]))
+            if (cart["restaurant"]["id"] != dish["restaurant_id"] or
+                    cart["total"] + qty * dish["price"] > cap):
+                self.state["switch"] = [dish["id"], qty, cart["revision"]]
+                return message("switch", f"{dish['name']} from {dish['restaurant']} costs ₹{qty*dish['price']}. "
+                               f"Replace your ₹{cart['total']} cart from {cart['restaurant']['name']}? "
+                               "Say “replace cart” or “keep cart”.")
+        return await self.change(cart, dish["id"], qty, "add")
+
     async def turn(self, raw, *, voice=False):
         text = nlu.normalize(raw)
+        patch = nlu.profile_command(text)
+        if patch is not None:
+            return self.settings(patch)
+        switch = self.state.pop("switch", None)
+        if text in {"keep cart", "replace cart", "replace my cart", "switch restaurant"}:
+            self.state.pop("pending", None)
+            self.state.pop("second", None)
+        if text == "keep cart" or (switch and text in nlu.NO):
+            return message("kept", "Your cart is unchanged. Want to review it or keep browsing?")
+        if switch and text in nlu.YES:
+            self.state["switch"] = switch
+            return message("switch", "Please say “replace cart” to swap your items or “keep cart” to leave them as they are.")
+        if text in {"replace cart", "replace my cart", "switch restaurant"}:
+            if not switch:
+                return message("kept", "Choose an alternative first. Your cart is unchanged.")
+            did, qty, revision = switch
+            cart = await self.call("view_cart")
+            if cart["revision"] != revision:
+                return message("kept", "Your cart changed. Review it before replacing anything.")
+            return await self.change(cart, did, qty, "replace_cart")
         if voice and (text in nlu.YES or text == "confirm total"):
             if not self.state.get("pending"):
                 return question("Please review your cart before confirming an order.")
@@ -115,8 +169,40 @@ class Genie:
         if text in {"empty cart", "clear cart", "clear my cart", "start over", "remove all"}:
             self.state.clear()
             return await self.change(cart, "", 0, "clear")
+        self.state.setdefault("rules", {"exclude_allergens": []})
+        self.state["revision"] = cart["revision"]
+        browsing_more = text in {"show more", "show more options", "more options", "next", "more", "next page"}
+        if browsing_more or text in {"cheapest first", "fastest first"}:
+            page = self.state.get("browse", {})
+            self.state.pop("options", None)
+            return await self.select(cart, page.get("prefs", {}), page.get("qty", 1), None, True,
+                                     False, page.get("sort", "") if browsing_more else text,
+                                     page.get("offset", 0) if browsing_more else 0)
+        self.state.pop("browse", None)
         rest, rules = nlu.limits(text, self.state.get("rules", {}))
         self.state.update(rules=rules, revision=cart["revision"])
+        places = self.state.pop("places", [])
+        if re.search(r"\b(restaurants|places to eat|nearby places|open places|restaurants near me)\b", rest):
+            filters = nlu.preferences(rest)
+            results = await self.call("search_restaurants", **filters,
+                                      **{k:v for k,v in rules.items() if k != "max_total"},
+                                      max_price=min(self.profile.budget,rules.get("max_total", self.profile.budget)))
+            shops = [{k:r[k] for k in ("id","name","cuisine","rating","eta_minutes","min_price")}
+                     for r in results["restaurants"]]
+            if not shops:
+                return message("no_options", "No restaurants matched. Check your filters or try a different city.")
+            self.state.pop("options", None)
+            self.state["places"] = [r["id"] for r in shops]
+            return message("restaurants", f"I found {len(shops)} open in {self.profile.city}. "
+                           f"Try {shops[0]['name']} or choose a restaurant to see its menu.", restaurants=shops)
+        if places:
+            ordinal = re.fullmatch(r"(?:show |open )?(?:the )?(first|second|third|fourth|fifth|[1-9]|1[0-9]|20)(?: one| restaurant| menu)?", rest)
+            if ordinal:
+                words = ["first", "second", "third", "fourth", "fifth"]
+                pos = int(ordinal[1])-1 if ordinal[1].isdigit() else words.index(ordinal[1])
+                if pos >= len(places):
+                    return question("Which of the listed restaurants should I open?")
+                rest = "show menu " + places[pos].lower()
         if re.search(r"\b(usual|reorder|same as last time|order again)\b", text):
             if items:
                 return question("Your cart already has food. Would you like to clear it first?")
@@ -134,7 +220,12 @@ class Genie:
             idx = int(choice[1]) - 1 if choice[1].isdigit() else pos.index(choice[1])
             if idx >= len(options):
                 return question("Which of the listed dishes would you like?")
-            rest = "add " + options[idx].lower()
+            return await self.choose(cart, options[idx], self.state.get("option_qty", 1))
+        if options:
+            named = [o for o in options if rest.removeprefix("add ") in {
+                o["id"].lower(), o["name"].lower(), o["name"].lower().split(" (")[0]}]
+            if len(named) == 1:
+                return await self.choose(cart, named[0], self.state.get("option_qty", 1))
         qty = nlu.quantity(rest)
         swap = bool(re.search(r"\b(swap|replace|switch|instead|less spicy|milder|more spicy|spicier)\b", rest))
         remove = rest.startswith(("remove ", "delete ", "drop "))
@@ -172,8 +263,13 @@ class Genie:
                 prefs["min_spice"] = target["spice_level"] + 1
             if not prefs:
                 return question("What should I swap it for?")
-        browse = bool(re.search(r"\b(show|list|find|options|menu|browse|suggestions|what are|recommendations)\b", rest))
+        if prefs.get("nonveg_only") and self.profile.diet != "nonveg":
+            return message("diet_prompt", "Your saved diet excludes non-vegetarian food. "
+                           "Say “set my diet to non-vegetarian” to change it, or browse your current menu.")
+        browse = bool(re.search(r"\b(show|list|find|options|menu|browse|suggestions|what are|recommendations|choices|alternatives|what else)\b", rest))
         surprise = bool(re.search(r"\b(surprise|recommend|pick for me|time of day|anything|kuch bhi)\b", rest))
+        if prefs.get("query","").startswith("R") and "dish_query" not in prefs and not surprise:
+            browse = True
         if not (prefs or browse or surprise or
                 re.search(r"\b(veg|vegetarian|jain|something|anything)\b", rest) and
                 ("diet" in rules or "max_total" in rules or "max_eta_minutes" in rules) or
@@ -183,9 +279,11 @@ class Genie:
                 return question()
         return await self.select(cart, prefs, qty, target, browse, surprise, rest)
 
-    async def select(self, cart, prefs, qty, target, browse, surprise, text):
+    async def select(self, cart, prefs, qty, target, browse, surprise, text, offset=0):
         rules = self.state["rules"]
-        used = cart["total"] - (target["subtotal"] if target else 0)
+        # Browsing compares whole meals. The current cart is touched only after a selection.
+        explicit_pick = bool(re.fullmatch(r"D[0-9]{4}", prefs.get("query", "")))
+        used = 0 if browse or explicit_pick else cart["total"] - (target["subtotal"] if target else 0)
         cap = min(self.profile.budget, rules.get("max_total", self.profile.budget))
         same = cart["restaurant"]["id"] if cart["restaurant"] and used else None
         query = prefs.get("dish_query") or prefs.get("query", "")
@@ -207,13 +305,18 @@ class Genie:
                 score -= d["price"]
             if "quick" in text or "fastest" in text:
                 score -= d["eta_minutes"]
-            return -score, d["price"], d["id"]
+            prefer_meat = self.profile.diet == "nonveg" and browse and not query and not prefs and not text.endswith("first")
+            return (prefer_meat and d["veg_type"] != "nonveg"), -score, d["price"], d["id"]
         candidates = [(r, d) for r in results["restaurants"] if not same or r["id"] == same
                       for d in r["matches"] if not target or d["id"] != target["id"]]
         if not query and prefs.get("cuisine") != "Desserts" and not browse:
             candidates = [pair for pair in candidates if pair[0]["cuisine"] != "Desserts"]
         candidates.sort(key=rank)
         if not candidates:
+            if explicit_pick:
+                return message("no_options", "This dish is outside your current filters. Check preferences, or start a new chat to remove temporary filters.")
+            if browse and not prefs:
+                return message("no_options", "No dishes match these limits. Check your budget, city and exclusions, or start a new chat to reset temporary filters.")
             return await self.unavailable(args, qty, used, cap, same)
         if browse:
             options, seen = [], set()
@@ -222,15 +325,20 @@ class Genie:
                 if base not in seen:
                     options.append({**d, "restaurant": r["name"]})
                     seen.add(base)
-                if len(options) == 5:
-                    break
-            self.state["options"] = [d["id"] for d in options]
-            return message("options", "Here are options that fit your preferences. Which one would you like?",
-                           options=options)
+            if offset >= len(options):
+                offset = 0
+            visible = options[offset:offset+4]
+            self.state.update(options=visible, option_qty=qty,
+                              browse=dict(prefs=prefs, qty=qty, sort=text, offset=offset+len(visible)))
+            lead = "Your cart stays as it is while you browse." if cart["items"] else f"Here are my picks in {self.profile.city}."
+            return message("options", lead + " Choose a dish by name or number.", options=visible,
+                           portions=qty, more=offset+len(visible)<len(options), limit=cap)
         r, d = candidates[0]
         menu = await self.call("get_menu", restaurant_id=r["id"])
         if not menu["restaurant"]["is_open"] or not any(x["id"] == d["id"] for x in menu["dishes"]):
             raise RuleError("That dish is no longer available.")
+        if explicit_pick and not target:
+            return await self.choose(cart, {**d, "restaurant": r["name"]}, qty)
         return await self.change(cart, d["id"], qty, "swap" if target else "add",
                                  target["id"] if target else None,
                                  f"My {meal} pick is " if surprise else "")
@@ -238,7 +346,7 @@ class Genie:
     async def unavailable(self, args, qty, used, cap, same):
         name = args.get("dish_query") or args.get("query") or args.get("cuisine") or "a dish"
         if same:
-            return question("No match at your cart’s restaurant. Would you like to clear the cart first?")
+            return message("kept", "That doesn’t fit your existing cart. Browse other restaurants or review your cart.")
         if qty > 1:
             # Get quotes only, never silently substitute a different dish or raise the cap.
             quote = {**args, "max_price": self.profile.budget}

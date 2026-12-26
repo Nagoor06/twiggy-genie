@@ -77,6 +77,7 @@ def capture(page, name):
 def check_sizes(browser, url):
     for w,h in [(320,568),(360,740),(390,844),(430,932),(844,390),(768,1024),(1440,900)]:
         page, errors = new_page(browser,url,w,h)
+        expect(page.locator("#nearby .place").first).to_be_visible(timeout=15000)
         visible_layout(page)
         visible_choices(page)
         for selector in ["#mic","#send","#new","#history"]:
@@ -192,9 +193,84 @@ def check_voice(browser, url):
     print("Speech simulation passed: multiple turns, no echo, permission denial, manual stop and draft protection.")
 
 
+def check_discovery(browser, url, sizes=(320,390,1440)):
+    for w in sizes:
+        page,errors=new_page(browser,url,w,{320:568,390:844,1440:900}[w])
+        expect(page.locator("#nearby .place").first).to_be_visible(timeout=20000)
+        capture(page,f"home-{w}")
+        page.locator('[data-page=places]').click()
+        places=page.locator("#places .place")
+        assert places.count()>2
+        visible_layout(page)
+        capture(page,f"places-{w}")
+        title=places.first.locator("strong").inner_text()
+        page.locator("#find").fill("not a restaurant")
+        expect(page.locator("#places .no-results")).to_be_visible()
+        page.locator("#find").fill(title)
+        expect(places).to_have_count(1)
+        page.locator("#find").fill("")
+        page.locator("#sort").select_option("min_price")
+        page.locator("#cuisines button").nth(1).click()
+        expect(places.first).to_be_visible()
+        places.first.click()
+        food=page.locator(".menu-pick").first
+        expect(food).to_be_visible(timeout=20000)
+        visible_layout(page)
+        capture(page,f"menu-{w}")
+        food.click()
+        expect(page.locator(".receipt")).to_be_visible(timeout=25000)
+        expect(page.locator("#send")).to_be_enabled(timeout=15000)
+        expect(page.locator("#count")).to_have_text("1")
+        page.locator('[data-page=places]').click()
+        expect(page.locator("#directory")).to_be_visible()
+        page.locator('[data-page=talk]').click()
+        expect(page.locator(".receipt")).to_be_visible()
+        page.get_by_role("button",name="Not now").click()
+        expect(page.locator(".reply")).to_have_count(2,timeout=15000)
+        expect(page.locator("#send")).to_be_enabled(timeout=15000)
+        page.get_by_role("button",name="Show options",exact=True).last.click()
+        expect(page.locator(".option").first).to_be_visible(timeout=25000)
+        expect(page.locator("#count")).to_have_text("1")
+        visible_layout(page)
+        assert not errors,errors
+        page.close()
+        print(f"{w}px restaurant directory passed",flush=True)
+
+
+def check_screenshots(browser,url):
+    page,errors=new_page(browser,url,390,844,SPEECH)
+    page.locator("#talk-now").click()
+    for words in ["Update my preferences to non-vegetarian","Show me the options","the second one","Show me the options"]:
+        expect(page.locator("#voice-state")).to_have_text("Listening",timeout=7000)
+        page.evaluate("(phrase) => window.say(phrase)",words)
+        expect(page.locator("#voice-state")).to_have_text("Speaking",timeout=25000)
+        if words.startswith("Update"):
+            expect(page.locator("#mobile-diet")).to_have_text("Non-vegetarian")
+            expect(page.locator("#count")).to_have_text("0")
+            expect(page.locator(".receipt")).to_have_count(0)
+            capture(page,"settings-390")
+        elif words.startswith("Show"):
+            expect(page.locator(".reply").last.locator(".option").first).to_be_visible()
+            expect(page.locator(".reply").last).to_contain_text("Non-veg")
+            visible_layout(page)
+            capture(page,"options-390")
+        else:
+            expect(page.locator("#count")).to_have_text("1")
+        page.evaluate("readDone()")
+    page.locator("#stop-voice").click()
+    expect(page.locator("#count")).to_have_text("1")
+    page.locator("#history").click()
+    expect(page.locator("#order-list")).to_contain_text("Your placed orders will appear here",timeout=15000)
+    assert not errors,errors
+    page.close()
+    print("Screenshot prompts passed in sequence with simulated speech and no order.")
+
+
 def main():
     with running(TWIGGY_STEP_SECONDS="0.65") as client, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
+        check_discovery(browser,str(client.base_url))
+        check_screenshots(browser,str(client.base_url))
         check_sizes(browser,str(client.base_url))
         check_voice(browser,str(client.base_url))
         browser.close()

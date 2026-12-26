@@ -17,6 +17,7 @@ function createVoice({send, busy, notify, ready}) {
 
   function show(label, state, text = "") {
     bar.hidden = !active;
+    document.querySelector("#talk-now span").textContent = active ? "End voice" : "Talk to Genie";
     bar.dataset.state = state;
     status.textContent = label;
     hints.textContent = text || (state === "listen" ? pending || "Say “stop listening” to end" : "");

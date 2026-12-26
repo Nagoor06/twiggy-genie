@@ -54,4 +54,41 @@
 <circle cx="76" cy="63" r="3.3" fill="#fffbea" stroke="none"/>
 <path d="M26 17q2 11 11 12-10 2-11 13-1-11-11-13 9-1 11-12m79-7q2 9 10 10-9 1-10 10-2-9-10-10 8-1 10-10" fill="#ffd44f" stroke-width="1.7"/>
 <use href="#gleam" x="21" y="55" stroke="none"/><use href="#gleam" x="121" y="42" stroke="none"/></g></symbol>
+<symbol id="dosa" viewBox="0 0 140 105">
+<ellipse cx="70" cy="85" rx="52" ry="8" fill="#713508" opacity=".14"/>
+<g stroke="#532910" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="70" cy="66" rx="59" ry="24" fill="#fff7de"/>
+<path d="M18 64Q69 31 119 53Q99 87 18 64Z" fill="#8fbd48"/>
+<path d="M20 51L98 19Q112 14 119 33Q124 46 113 49L37 79Z" fill="#ffbf4a"/>
+<path d="M33 57L116 25M44 66L113 39" stroke="#d87a21" stroke-width="3"/>
+<ellipse cx="29" cy="65" rx="12" ry="16" transform="rotate(-30 29 65)" fill="#ffdd82"/>
+<path d="M22 64Q24 51 34 62Q43 76 32 74Q24 73 24 66Q26 62 30 67" fill="#d58633"/>
+<path d="M70 71q4 22 26 0m1-7q4 21 25 0" fill="#fff9e6"/>
+<ellipse cx="83" cy="71" rx="13" ry="5" fill="#f47729"/><ellipse cx="109" cy="64" rx="13" ry="5" fill="#f1f1ab"/>
+<path d="M57 28q-5-6 1-12m10 7q-6-6 0-12" fill="none" stroke="#dc7b34"/>
+</g></symbol>
+<symbol id="curry" viewBox="0 0 140 105">
+<ellipse cx="70" cy="92" rx="44" ry="5" fill="#592314" opacity=".13"/>
+<g stroke="#4e281b" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M29 49Q3 34 8 50Q15 66 33 60M112 49Q138 34 132 50Q125 66 107 60" fill="#ffc761"/>
+<path d="M23 49Q28 94 70 92Q112 94 117 49Z" fill="#fc9950"/>
+<path d="M35 74Q70 88 105 74" stroke="#ffdc86" stroke-width="5" fill="none"/>
+<ellipse cx="70" cy="49" rx="48" ry="19" fill="#ffdf83"/>
+<ellipse cx="70" cy="50" rx="41" ry="14" fill="#f05d33"/>
+<path d="M39 49l6-13 14 3 2 14zm23-10 5-10 13 5-3 10zm20 13 6-12 13 1 2 11-16 4Z" fill="#ffdf96"/>
+<path d="M42 54q12 8 29-4t19 8" stroke="#fff0b6" stroke-width="3" fill="none"/>
+<use href="#leaf" transform="translate(65 48) rotate(-45) scale(.68)"/>
+<use href="#leaf" transform="translate(67 48) rotate(37) scale(.65)"/>
+<path d="M58 24q-8-7 0-14m15 10q-7-7 0-14" stroke="#e3763f" fill="none"/>
+</g></symbol>
+<symbol id="rice" viewBox="0 0 140 105">
+<ellipse cx="70" cy="94" rx="42" ry="5" fill="#551819" opacity=".13"/>
+<g stroke="#44234c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M23 53q1-15 13-15 1-11 15-11 11-15 21-6 12-8 19 5 16-2 16 12 13 3 10 17" fill="#ffdc78"/>
+<path d="M36 47l6-3m6-7 6 2m12 7 6-3m5-13 6 2m7 10 5 4m-42 2 5-3m0-15 5 2m36 4 4 3" stroke="#d37221" stroke-width="3"/>
+<use href="#leaf" transform="translate(68 33) rotate(-35) scale(.74)"/>
+<use href="#leaf" transform="translate(68 33) rotate(42) scale(.64)"/>
+<path d="M21 52h98q-9 40-49 39T21 52Z" fill="#9383eb"/><path d="M26 63h88M38 76h64" stroke="#fff6db" stroke-width="4"/>
+<rect x="18" y="51" width="104" height="7" rx="3" fill="#fffbeb"/>
+</g></symbol>
 </svg>

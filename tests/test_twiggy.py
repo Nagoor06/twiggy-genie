@@ -296,6 +296,79 @@ class TwiggyTest(unittest.TestCase):
         self.assertEqual(stream.status_code,200)
         return json.loads(stream.text.split("event: done\ndata: ")[1])
 
+
+    def test_screenshot_preference_and_browse(self):
+        self.headers=token(self.client,diet="veg",budget=500,allergens=["peanut"])
+        out=self.voice("Update my preferences to non-vegetarian.")
+        self.assertEqual(out["kind"],"profile")
+        self.assertEqual(self.get("profile")["profile"]["diet"],"nonveg")
+        self.assertEqual(self.get("profile")["profile"]["allergens"],["peanut"])
+        self.assertFalse(self.get("cart")["items"])
+        result=self.voice("Show me the options")
+        self.assertEqual(result["options"][0]["veg_type"],"nonveg")
+        self.assertFalse(self.get("cart")["items"])
+        self.assertEqual(self.voice("the second one")["kind"],"preview")
+        before=self.get("cart")
+        self.assertEqual(self.voice("Show me the options")["kind"],"options")
+        self.assertEqual(self.get("cart"),before)
+        self.voice("confirm order")
+        self.assertFalse(self.get("orders"))
+
+    def test_restaurant_browsing(self):
+        places=self.voice("Show me available restaurants")["restaurants"]
+        self.assertGreater(len(places),1)
+        self.assertTrue(all(catalog.RESTAURANTS[r["id"]].is_open for r in places))
+        opts=self.voice("open the second restaurant")["options"]
+        self.assertTrue(all(x["restaurant_id"]==places[1]["id"] for x in opts))
+        self.assertFalse(self.get("cart")["items"])
+        self.assertEqual(self.voice("first one")["cart"]["items"][0]["id"],opts[0]["id"])
+
+    def test_compare_and_switch(self):
+        self.headers=token(self.client,budget=500)
+        before=self.say("Something spicy under ₹300")["cart"]
+        opts=self.say("Show me the options")["options"]
+        chosen=next(x for x in opts if x["restaurant_id"]!=before["restaurant"]["id"])
+        add="Add "+chosen["id"]
+        self.assertEqual(self.say(add)["kind"],"switch")
+        self.assertEqual(self.say("yes")["kind"],"switch")
+        self.say("keep cart")
+        self.assertEqual(self.get("cart"),before)
+        self.assertEqual(self.say(add)["kind"],"switch")
+        after=self.say("replace cart")
+        self.assertEqual(after["kind"],"preview")
+        self.assertEqual([x["id"] for x in after["cart"]["items"]],[chosen["id"]])
+        self.assertFalse(self.get("orders"))
+
+    def test_profile_safety(self):
+        self.say("Set my budget to 500")
+        self.say("order a dosa")
+        before=self.get("cart")
+        self.assertEqual(self.say("change my city to Mumbai")["kind"],"profile_conflict")
+        self.assertEqual(self.say("set budget to 10")["kind"],"profile_conflict")
+        self.assertEqual(self.get("profile")["profile"]["budget"],500)
+        self.assertEqual(self.get("cart"),before)
+        self.say("update my preferences to non veg")
+        self.assertEqual(self.get("cart")["total"],before["total"])
+        self.say("yes")
+        self.assertFalse(self.get("orders"))
+        self.say("clear cart")
+        self.assertEqual(self.say("update my preferences to vegan")["kind"],"profile")
+        self.assertFalse(self.get("cart")["items"])
+        self.say("change my city to Mumbai")
+        self.assertEqual(self.get("profile")["profile"]["city"],"Mumbai")
+
+    def test_replace_fails_atomically_and_paginate(self):
+        before=self.post("cart",dish_id="D0001")
+        self.post("cart",422,mode="replace_cart",dish_id="D0002")
+        self.post("cart",409,mode="replace_cart",dish_id="D0002",expected_revision=before["revision"],max_total=1)
+        self.assertEqual(self.get("cart"),before)
+        self.say("clear cart")
+        first=self.say("Show me the options")["options"]
+        second=self.say("more options")["options"]
+        self.assertFalse({x["id"] for x in first}.intersection(x["id"] for x in second))
+        self.assertTrue(self.say("cheapest first")["options"])
+        self.assertFalse(self.get("cart")["items"])
+
     def test_spoken_confirmation(self):
         self.assertEqual(self.voice("Order a dosa")["kind"],"preview")
         self.assertEqual(self.voice("Yes.")["kind"],"voice_check")
