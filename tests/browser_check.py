@@ -410,15 +410,15 @@ def check_interrupt_and_carts(browser,url):
         expect(page.locator(".reply").last).to_contain_text(expected)
     say("show me the restaurant","Bengaluru")
     expect(page.locator("#voice-hint")).to_have_text("Speak to interrupt")
-    page.wait_for_function("reading && listening")
+    page.wait_for_function("() => Boolean(reading && listening)")
     assert page.locator("#interrupt").count()==0
     page.wait_for_timeout(200)
     page.evaluate("say('hmm',true)")
-    page.wait_for_function("reading && listening")
+    page.wait_for_function("() => Boolean(reading && listening)")
     page.evaluate("say('random noise',false)")
     expect(state).to_have_text("Speaking")
     page.evaluate("say(reading.text,true)")
-    page.wait_for_function("reading && listening")
+    page.wait_for_function("() => Boolean(reading && listening)")
     expect(state).to_have_text("Speaking")
     expect(page.locator(".bubble")).to_have_count(1)
     capture(page,"interrupt-390")
@@ -466,7 +466,7 @@ def check_voice_checkout(browser,url):
     state=page.locator("#voice-state")
     def turn(words):
         expect(state).to_have_text("Listening",timeout=6000)
-        page.wait_for_function("listening !== null")
+        page.wait_for_function("() => listening !== null")
         page.evaluate("words=>say(words)",words)
         expect(state).to_have_text("Speaking",timeout=12000)
     def finish():
@@ -488,7 +488,7 @@ def check_voice_checkout(browser,url):
     finish()
     # Transient recognizer network failure recovers, without a new chat POST.
     page.evaluate("listening.onerror({error:'network'})")
-    page.wait_for_function("listening !== null")
+    page.wait_for_function("() => listening !== null")
     expect(state).to_have_text("Listening")
     # A lost HTTP write is not replayed.
     calls=[]
