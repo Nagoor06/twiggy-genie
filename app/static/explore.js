@@ -12,6 +12,7 @@ function createDiscovery() {
 
   function navigate(next) {
     view=next;
+    $("#chat-ideas").hidden=next!=="talk";
     for(const [key,selector] of Object.entries(pages))$(selector).hidden=key!==next;
     for(const btn of tabs)btn.setAttribute("aria-pressed",String(btn.dataset.page===next));
     $("#timeline").scrollTop=next==="talk"?$("#timeline").scrollHeight:0;
@@ -40,7 +41,6 @@ function createDiscovery() {
   }
   for(const btn of tabs)btn.onclick=()=>{
     if(btn.dataset.page==="places")return openList();
-    if(btn.dataset.page==="talk"&&!$("#messages").childElementCount)return send("Show me options");
     navigate(btn.dataset.page);
   };
   $("#see-all").onclick=$("#browse-empty").onclick=openList;
