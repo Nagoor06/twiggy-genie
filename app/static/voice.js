@@ -81,7 +81,7 @@ function createVoice({send, busy, notify, ready}) {
 
   function show(label, state, text = "") {
     bar.hidden = !active;
-    interrupt.hidden = !active || state!=="speak";
+    interrupt.hidden = true;
     document.querySelector("#talk-now span").textContent = active ? "End voice" : "Talk to Genie";
     bar.dataset.state = state;
     status.textContent = label;
@@ -128,7 +128,7 @@ function createVoice({send, busy, notify, ready}) {
     clearTimeout(idle);
     idle = setTimeout(() => stop("Voice stopped after 90 seconds of inactivity."), 90000);
   }
-  function resume(delay = 75) {
+  function resume(delay = 0) {
     clearTimeout(restart);
     if (!active || busy() || speech || recognizer) return;
     if (document.hidden || document.querySelector("dialog[open]")) return stop();
@@ -219,7 +219,7 @@ function createVoice({send, busy, notify, ready}) {
     quiet();
     let line = result.text.replaceAll("₹", "rupees ");
     if (result.options?.length) {
-      const names=result.options.map((d,i)=>(i+1)+". "+d.name+", "+(d.price*result.portions)+" rupees.");
+      const names=result.options.slice(0,3).map((d,i)=>(i+1)+". "+d.name+", "+(d.price*result.portions)+" rupees.");
       const lead = result.text.split(" Choose by")[0];
       line=lead+" "+names.join(" ")+(result.more?" Choose a number or say more options.":" Choose by name or number.");
     } else if (result.restaurants?.length) {
@@ -235,14 +235,14 @@ function createVoice({send, busy, notify, ready}) {
     const utterance = new SpeechSynthesisUtterance(line);
     speech = utterance;
     utterance.lang = "en-IN";
-    utterance.rate=1.08;
-    if (active) show("Speaking", "speak", "Tap to speak now");
+    utterance.rate=1.16;
+    if (active) show("Speaking", "speak", "Speak to interrupt");
     function end() {
       if (speech !== utterance) return;
       speech = null;
       clearTimeout(speechTimer);
       releaseMeter();
-      resume(90);
+      resume(0);
     }
     utterance.onend = end;
     utterance.onerror = () => {
@@ -253,7 +253,7 @@ function createVoice({send, busy, notify, ready}) {
     };
     speechTimer = setTimeout(() => {
       quiet();
-      resume(120);
+      resume(0);
     }, Math.min(60000, 5500 + line.length * 110));
     try { synth.speak(utterance); if(active)monitor(utterance); } catch { utterance.onerror(); }
   }
