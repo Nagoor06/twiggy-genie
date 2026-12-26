@@ -406,7 +406,7 @@ def check_interrupt_and_carts(browser,url):
     def say(words,expected):
         expect(state).to_have_text("Listening",timeout=6500)
         page.evaluate("words=>window.say(words)",words)
-        expect(state).to_have_text("Speaking",timeout=20000)
+        expect(state, f"Voice command should be accepted: {words}").to_have_text("Speaking",timeout=20000)
         expect(page.locator(".reply").last).to_contain_text(expected)
     say("show me the restaurant","Bengaluru")
     expect(page.locator("#voice-hint")).to_have_text("Speak to interrupt")

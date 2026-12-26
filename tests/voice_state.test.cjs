@@ -96,3 +96,13 @@ test("A failed API turn stops rather than replaying a potentially completed muta
     assert.deepEqual(h.calls,["confirm order"]);assert.match(h.notices.at(-1),/Check your cart and orders/);
   }finally{h.stop();}
 });
+
+test("Accept a quick reply that repeats a short choice after speech ends", async()=>{
+  const h=harness();
+  try{
+    h.start();h.say("Show choices");
+    h.reply({kind:"clarify",text:"Do you want to keep both carts?"});await settle();
+    h.done();h.say("keep both carts");
+    assert.deepEqual(h.calls,["Show choices","keep both carts"]);
+  }finally{h.stop();}
+});

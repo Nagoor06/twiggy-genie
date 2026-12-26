@@ -19,9 +19,15 @@ function createVoice({send, busy, notify, ready}) {
     if(!speech && performance.now()>echoUntil)return false;
     const normalized=clean(phrase), line=clean(spoken);
     if(!normalized)return true;
-    if((" "+line+" ").includes(" "+normalized+" "))return true;
     const words=normalized.split(" "), known=new Set(line.split(" "));
-    return words.length>=3 && words.filter(w=>known.has(w)).length/words.length>=.85;
+    // During playback, suppress likely speaker leakage. Once playback ends,
+    // a short answer may deliberately repeat a choice the assistant just read.
+    if(speech && (" "+line+" ").includes(" "+normalized+" "))return true;
+    if(!speech && words.length<4)return false;
+    if(normalized===line)return true;
+    const overlap=words.filter(w=>known.has(w)).length;
+    return words.length>=3 && overlap/words.length>=.85 &&
+      (Boolean(speech) || overlap/Math.max(known.size,1)>=.7);
   }
   function show(label,state,text=""){
     bar.hidden=!active;
@@ -172,6 +178,10 @@ function createVoice({send, busy, notify, ready}) {
     if(!speaker||!synth||document.hidden)return resume();
     quiet();
     let line=result.text.replaceAll("₹","rupees ");
+    if(result.kind==="switch"){
+      // Offer the choice without reading the exact command into the open mic.
+      line=line.replace(/keep both carts/gi,"have separate baskets at both restaurants");
+    }
     if(result.options?.length){
       const names=result.options.slice(0,3).map((d,i)=>(i+1)+". "+d.name+", "+(d.price*result.portions)+" rupees.");
       line=names.join(" ")+" Which one?";
