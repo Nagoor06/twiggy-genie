@@ -24,7 +24,8 @@ Genie uses a fresh SDK session per turn. Its HTTP transport dispatches ASGI requ
 | --- | --- |
 | users | Random ID, optional normalized email and salted scrypt password hash, profile JSON, revision and dialogue state |
 | sessions | Digest of a random 32-byte bearer, user ID and expiry after 24 hours |
-| cart | One row per user and dish. Quantities are integers from 1 to 99 |
+| cart | One active kitchen, one row per user and dish. Quantities range from 1 to 99 |
+| saved_cart | An optional second kitchen with the same constraints, excluded from checkout |
 | previews | One current digest per user with revision, expiry, stage and total |
 | orders | Random order ID, owner, immutable cart and address snapshot, creation and optional cancellation times |
 
@@ -35,7 +36,7 @@ A caller never supplies the owner ID. HTTP requests derive it from the authentic
 1. Ingest only declared restaurant fields. Descriptions, including all eight hostile strings, never enter tool responses or the planner. Render user and tool strings via textContent.
 2. Intersect extra request restrictions with the saved diet and allergen set. Vegetarian excludes eggs. Jain additionally requires jain_friendly. Eggetarian permits veg and egg. Nonveg permits every category, subject to exclusions.
 3. The hard cap is the smaller of the profile limit and a supplied request limit. An explicit under ₹300 means at most ₹299 for integer rupee prices. Search divides remaining money by portions. A quote can explain a rejected total without a mutation.
-4. In a writer transaction, apply edits, recompute the whole cart, reject closed or cross-city restaurants, mixed restaurants, diet conflicts and over-limit totals. A failed swap rolls back its deletion. Every accepted change invalidates all previews. Full profile replacement clears the cart with a warning in settings. An explicit chat preference patch instead revalidates the current cart in the same transaction, rolling back both on conflict.
+4. In a writer transaction, apply edits, recompute the whole cart, reject closed or cross-city restaurants, mixed restaurants, diet conflicts and over-limit totals. A failed swap rolls back its deletion. Every accepted change invalidates all previews. Full profile replacement clears both carts with a warning in settings. A chat preference patch revalidates both baskets in the same transaction and rolls back on conflict.
 5. Re-read the catalogue and recalculate the cart at preview and checkout. Meal times use the longest prep in a single kitchen plus travel. Travel is the ceiling of Haversine distance in km times 60/24. Optional address coordinates override the city-centre point. The street text is not geocoded. The seed is_open flag is authoritative.
 
 ## Consent protocol
@@ -73,8 +74,14 @@ The web client checks /api/session before loading the directory. A missing sessi
 
 The directory reads the signed-in catalogue and menus via the commerce API. Only open places with matching dishes appear. Chat queries use the same search through MCP. The browser displays cuisine art, ETA, ratings and INR amounts. Restaurant descriptions never enter the display or the controller.
 
-A profile command is routed before food extraction. An unknown preference opens the settings path. A cart remains untouched during discovery. Compare whole meal prices against the saved and active caps, even with a full cart. The dialogue stores the chosen option and cart revision if a switch is needed. Only an explicit replace command can commit that switch. The add_to_cart tool checks the revision, replaces the lines in a single transaction, validates the resulting basket and rolls it back if any check fails. It never places the order. Checkout still requires a fresh preview and separate consent.
+A profile command is routed before food extraction. An unknown preference opens the settings path. A cart remains untouched during discovery. Compare whole meal prices against the saved and active caps, even with a full cart. The dialogue stores the chosen option and cart revision if a switch is needed. The customer chooses to keep both, replace the active basket or leave it untouched. The add_to_cart tool checks the revision, replaces the lines in a single transaction, validates the resulting basket and rolls it back if any check fails. It never places the order. Checkout still requires a fresh preview and separate consent.
 
+
+## Comparison and interruption
+
+The active and saved carts share a revision. Every edit to either invalidates the active checkout capability. The server exchanges their lines under one SQLite writer lock and recalculates totals from the catalogue. The active order alone enters the immutable checkout snapshot. A successful checkout leaves the other basket available for a separate review and consent. Profile budgets apply to each order independently.
+
+Voice turns skip artificial word pacing. The final chat event includes the latest baskets and any changed profile, saving follow-up requests. While reading aloud, the client requests an echo-cancelled stream and checks sustained input power locally with Web Audio. This can interrupt playback and start recognition. The meter never approves an action. The browser may deny capture, suppress simultaneous audio, or miss part of a short utterance. The Interrupt button stops playback and starts recognition directly. Playback completion, interruption and session exit all release the meter.
 
 ## Matching short follow-ups
 

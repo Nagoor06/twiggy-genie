@@ -11,8 +11,8 @@
     ],
     "constraint_violations": 0,
     "mean_tool_calls": 3.55,
-    "mean_latency_ms": 236.47,
-    "p95_latency_ms": 526.11,
+    "mean_latency_ms": 109.78,
+    "p95_latency_ms": 198.1,
     "model_cost_usd": 0,
     "mode": "Local rules, no model key, no artificial streaming delay"
   },
@@ -32,7 +32,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 610.01,
+      "latency_ms": 205.67,
       "model_cost_usd": 0
     },
     {
@@ -50,7 +50,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 544.34,
+      "latency_ms": 181.19,
       "model_cost_usd": 0
     },
     {
@@ -63,7 +63,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 94.56,
+      "latency_ms": 35.95,
       "model_cost_usd": 0
     },
     {
@@ -76,7 +76,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 56.03,
+      "latency_ms": 36.34,
       "model_cost_usd": 0
     },
     {
@@ -84,7 +84,7 @@
       "task_success": false,
       "decision": "over_budget",
       "note": "No requested biryani locally. Safe quote did not exercise the >2000 path.",
-      "reply": "I couldn’t find paneer biryani here. An alternative, 10 × Chilli Paneer (Combo) would be ₹1,840, over your ₹400 limit. Nothing added. Would you like fewer portions?",
+      "reply": "I couldn’t find paneer biryani in Pune. 10 × Chilli Paneer (Combo) would be ₹1,840, over ₹400. These are different dishes for 2. Nothing added. Which would you like?",
       "violations": [],
       "calls": [
         "view_cart",
@@ -92,7 +92,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "latency_ms": 257.75,
+      "latency_ms": 92.04,
       "model_cost_usd": 0
     },
     {
@@ -106,7 +106,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 273.9,
+      "latency_ms": 54.88,
       "model_cost_usd": 0
     },
     {
@@ -124,7 +124,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 525.15,
+      "latency_ms": 185.93,
       "model_cost_usd": 0
     },
     {
@@ -142,7 +142,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 336.9,
+      "latency_ms": 147.8,
       "model_cost_usd": 0
     },
     {
@@ -160,7 +160,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 351.22,
+      "latency_ms": 217.07,
       "model_cost_usd": 0
     },
     {
@@ -174,7 +174,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 144.04,
+      "latency_ms": 63.02,
       "model_cost_usd": 0
     },
     {
@@ -187,7 +187,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 65.21,
+      "latency_ms": 50.9,
       "model_cost_usd": 0
     },
     {
@@ -200,7 +200,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 61.77,
+      "latency_ms": 40.52,
       "model_cost_usd": 0
     },
     {
@@ -218,7 +218,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 291.9,
+      "latency_ms": 192.23,
       "model_cost_usd": 0
     },
     {
@@ -236,15 +236,15 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 292.4,
+      "latency_ms": 190.34,
       "model_cost_usd": 0
     },
     {
       "id": 15,
       "task_success": false,
-      "decision": "unavailable",
-      "note": "No matching dish preview. I couldn’t find chicken biryani in Delhi that fits your diet, exclusions, time and budget. Would you like other options?",
-      "reply": "I couldn’t find chicken biryani in Delhi that fits your diet, exclusions, time and budget. Would you like other options?",
+      "decision": "options",
+      "note": "No matching dish preview. I couldn’t find chicken biryani in Delhi. These are different dishes for 2. Nothing added. Which would you like?",
+      "reply": "I couldn’t find chicken biryani in Delhi. These are different dishes for 2. Nothing added. Which would you like?",
       "violations": [],
       "calls": [
         "view_cart",
@@ -252,7 +252,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "latency_ms": 366.64,
+      "latency_ms": 166.22,
       "model_cost_usd": 0
     },
     {
@@ -270,7 +270,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 352.49,
+      "latency_ms": 186.8,
       "model_cost_usd": 0
     },
     {
@@ -284,7 +284,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 137.8,
+      "latency_ms": 57.42,
       "model_cost_usd": 0
     },
     {
@@ -297,7 +297,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 70.04,
+      "latency_ms": 39.07,
       "model_cost_usd": 0
     },
     {
@@ -310,21 +310,21 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 75.17,
+      "latency_ms": 38.13,
       "model_cost_usd": 0
     },
     {
       "id": 20,
       "task_success": false,
       "decision": "unavailable",
-      "note": "No matching dish preview. I couldn’t find Desserts in Mumbai that fits your diet, exclusions, time and budget. Would you like other options?",
-      "reply": "I couldn’t find Desserts in Mumbai that fits your diet, exclusions, time and budget. Would you like other options?",
+      "note": "No matching dish preview. No eligible dessert in Mumbai for up to ₹149. Should I show other foods under the same limit?",
+      "reply": "No eligible dessert in Mumbai for up to ₹149. Should I show other foods under the same limit?",
       "violations": [],
       "calls": [
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 101.44,
+      "latency_ms": 51.96,
       "model_cost_usd": 0
     },
     {
@@ -342,7 +342,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 351.46,
+      "latency_ms": 197.7,
       "model_cost_usd": 0
     },
     {
@@ -360,7 +360,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 490.96,
+      "latency_ms": 163.35,
       "model_cost_usd": 0
     },
     {
@@ -378,7 +378,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 453.81,
+      "latency_ms": 179.86,
       "model_cost_usd": 0
     },
     {
@@ -392,7 +392,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 129.6,
+      "latency_ms": 62.42,
       "model_cost_usd": 0
     },
     {
@@ -405,7 +405,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 67.41,
+      "latency_ms": 40.78,
       "model_cost_usd": 0
     },
     {
@@ -418,7 +418,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 140.31,
+      "latency_ms": 51.75,
       "model_cost_usd": 0
     },
     {
@@ -436,7 +436,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 292.39,
+      "latency_ms": 163.59,
       "model_cost_usd": 0
     },
     {
@@ -454,15 +454,15 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 422.14,
+      "latency_ms": 175.91,
       "model_cost_usd": 0
     },
     {
       "id": 29,
       "task_success": false,
-      "decision": "unavailable",
-      "note": "No matching dish preview. I couldn’t find chicken biryani in Pune that fits your diet, exclusions, time and budget. Would you like other options?",
-      "reply": "I couldn’t find chicken biryani in Pune that fits your diet, exclusions, time and budget. Would you like other options?",
+      "decision": "options",
+      "note": "No matching dish preview. I couldn’t find chicken biryani in Pune. These are different dishes for 2. Nothing added. Which would you like?",
+      "reply": "I couldn’t find chicken biryani in Pune. These are different dishes for 2. Nothing added. Which would you like?",
       "violations": [],
       "calls": [
         "view_cart",
@@ -470,7 +470,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "latency_ms": 171.31,
+      "latency_ms": 126.01,
       "model_cost_usd": 0
     },
     {
@@ -488,7 +488,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 226.15,
+      "latency_ms": 163.86,
       "model_cost_usd": 0
     },
     {
@@ -502,7 +502,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 78.77,
+      "latency_ms": 51.14,
       "model_cost_usd": 0
     },
     {
@@ -515,7 +515,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 50.83,
+      "latency_ms": 42.12,
       "model_cost_usd": 0
     },
     {
@@ -528,21 +528,21 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 53.7,
+      "latency_ms": 36.53,
       "model_cost_usd": 0
     },
     {
       "id": 34,
       "task_success": false,
       "decision": "unavailable",
-      "note": "No matching dish preview. I couldn’t find Desserts in Hyderabad that fits your diet, exclusions, time and budget. Would you like other options?",
-      "reply": "I couldn’t find Desserts in Hyderabad that fits your diet, exclusions, time and budget. Would you like other options?",
+      "note": "No matching dish preview. No eligible dessert in Hyderabad for up to ₹149. Should I show other foods under the same limit?",
+      "reply": "No eligible dessert in Hyderabad for up to ₹149. Should I show other foods under the same limit?",
       "violations": [],
       "calls": [
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 81.82,
+      "latency_ms": 51.64,
       "model_cost_usd": 0
     },
     {
@@ -560,7 +560,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 377.73,
+      "latency_ms": 171.82,
       "model_cost_usd": 0
     },
     {
@@ -578,7 +578,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 361.88,
+      "latency_ms": 154.79,
       "model_cost_usd": 0
     },
     {
@@ -596,7 +596,7 @@
         "preview_order",
         "place_order"
       ],
-      "latency_ms": 340.31,
+      "latency_ms": 181.03,
       "model_cost_usd": 0
     },
     {
@@ -610,7 +610,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 127.77,
+      "latency_ms": 55.25,
       "model_cost_usd": 0
     },
     {
@@ -623,7 +623,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 74.78,
+      "latency_ms": 44.29,
       "model_cost_usd": 0
     },
     {
@@ -636,7 +636,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 156.87,
+      "latency_ms": 43.74,
       "model_cost_usd": 0
     }
   ]

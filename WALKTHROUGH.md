@@ -12,6 +12,8 @@ In the web guest session, set Bengaluru, Vegetarian, Peanut and ₹1,000. Start 
 
 When the request identifies a dish or a useful preference, search can proceed. A missing referent, uncertain substitution or unsupported dietary label cannot justify an automatic order. A new request never carries a previous yes into a changed cart.
 
+For a two-cart demo, select Hyderabad, non-vegetarian and ₹1,000. Add chicken biryani and say “I want it from Biryani Hub”. Choose the third dish and tap Keep both carts. Compare ₹270 and ₹286, adjust the biryani quantity in the saved cart, then switch and decline checkout. No extra biryani should appear when mentioning the restaurant. During a spoken response, speak to interrupt or use the Interrupt button.
+
 ## 3. Explain why confirmation lives in code
 
 The MCP caller can bypass any system prompt. A server-issued capability binds checkout to one owner, revision, total and expiry. The database transaction makes it single-use. Show the replay and concurrent-checkout tests. For the extra gate, set ₹5,000, order ten masala dosas in Bengaluru and type “yes” once. Open Orders before replying again. In voice mode use “confirm order” and then “confirm total” on separate turns. The server rotated the capability and returned RECONFIRM_REQUIRED without placing anything.
