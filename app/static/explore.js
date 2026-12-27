@@ -169,6 +169,63 @@ function createDiscovery() {
       (!constraints.max_price||d.price<=constraints.max_price)&&
       (!constraints.max_eta_minutes||d.eta_minutes<=constraints.max_eta_minutes);
   }
+  function addDish(dish){
+    if(busy)return notify("Please wait for the current request to finish.");
+    const active=cart.restaurant, saved=cart.saved?.restaurant;
+    const edit={dish_id:dish.id,expected_revision:cart.revision};
+    if((!active || active.id===dish.restaurant_id) && saved?.id!==dish.restaurant_id){
+      return editCart({...edit,mode:"add"});
+    }
+    // Bind choices to the basket the user saw, even if a refresh runs while open.
+    const dialog=$("#basket-choice"), actions=$("#basket-actions");
+    const offer=(label,change,style="secondary")=>actions.append(button(label,()=>{
+      dialog.close();
+      if(change)return editCart({...edit,...change});
+    },style));
+    actions.replaceChildren();
+    const question=$("#basket-question");
+    if(saved?.id===dish.restaurant_id){
+      if(active){
+        question.textContent="Add "+dish.name+" to your saved cart from "+saved.name+
+          " and make it active? Your cart from "+active.name+" will be saved.";
+        offer("Switch and add",{mode:"compare"},"primary");
+      }else{
+        question.textContent="Switch to your saved cart from "+saved.name+" first, then add "+dish.name+".";
+        offer("Switch to this cart",{mode:"activate_saved",dish_id:""},"primary");
+      }
+    }else{
+      question.textContent="Your "+money(cart.total)+" cart is from "+active.name+". "+
+        dish.name+" is from "+current.name+". "+(saved?
+          "Replacing the active cart keeps your saved cart from "+saved.name+".":
+          "Keep them separate or replace your current cart?");
+      if(!saved)offer("Keep both carts",{mode:"compare"},"primary");
+      offer("Replace active cart",{mode:"replace_cart"});
+    }
+    offer("Cancel");
+    modal(dialog);
+  }
+  // Update just the selected variant's controls. Rebuilding the dish grid
+  // would lose search context, scroll position and the chosen portion sizes.
+  function syncCart(){
+    for(const slot of dest.querySelectorAll("[data-dish-id]")){
+      const dish=all.find(d=>d.id===slot.dataset.dishId);
+      if(!dish)continue;
+      const saved=cart.saved?.restaurant.id===dish.restaurant_id;
+      const line=(saved?cart.saved:cart).items.find(d=>d.id===dish.id);
+      const key=[dish.id,saved,line?.quantity||0].join("/");
+      if(slot.dataset.rendered===key)continue;
+      const focus=Array.from(slot.querySelectorAll("button")).indexOf(document.activeElement);
+      slot.dataset.rendered=key;
+      if(line){
+        slot.replaceChildren(controls(line,saved));
+      }else{
+        const pick=button("Add +",()=>addDish(dish),"menu-pick");
+        pick.setAttribute("aria-label","Add "+dish.name+" for "+money(dish.price)+" to cart");
+        slot.replaceChildren(pick);
+      }
+      if(focus>=0)(slot.querySelectorAll("button")[focus]||slot.querySelector("button")).focus({preventScroll:true});
+    }
+  }
   function dishCard(dishes, name){
     const card=node("article",undefined,"dish-card");
     const info=node("div",undefined,"dish-info");
@@ -182,11 +239,7 @@ function createDiscovery() {
     head.append(art,info);
     const foot=node("div",undefined,"dish-footer");
     const price=node("strong");
-    const pick=button("Add +",()=>{
-      const dish=dishes[Number(variant.value)];
-      if(!dish||!current)return;
-      send("Add "+dish.id,false,"Add "+dish.name+" from "+current.name);
-    },"menu-pick");
+    const slot=node("div",undefined,"menu-quantity");
     const counts=new Map();
     dishes.forEach((d,i)=>{
       const type=d.name.match(/\((.+)\)$/)?.[1]||"Standard";
@@ -200,10 +253,10 @@ function createDiscovery() {
       meta.textContent=foodType(d)+" · ★ "+d.rating+" · "+d.eta_minutes+" min · Spice "+d.spice_level+"/5";
       tags.textContent=d.allergens.length?"Contains "+d.allergens.join(", ").replaceAll("_"," "):"No allergens listed";
       price.textContent=money(d.price);
-      pick.setAttribute("aria-label","Add "+d.name+" for "+money(d.price)+" to cart");
+      slot.dataset.dishId=d.id;
     }
-    variant.onchange=update;
-    foot.append(price,pick);
+    variant.onchange=()=>{update();syncCart();};
+    foot.append(price,slot);
     card.append(head,tags);
     if(dishes.length>1)card.append(variant);
     else card.append(node("span",dishes[0].name.match(/\((.+)\)$/)?.[1]||"Standard portion","single-portion"));
@@ -224,6 +277,7 @@ function createDiscovery() {
     }
     $("#dish-count").textContent=groups.size+(groups.size===1?" dish":" dishes");
     grid.replaceChildren(...Array.from(groups,([name,items])=>dishCard(items,name)));
+    syncCart();
     if(!groups.size)grid.append(errorPanel("No dish matches your search.",()=>{search.value="";showDishes();},"Clear search"));
   }
   search.oninput=()=>{showDishes();$("#timeline").scrollTop=0;};
@@ -277,5 +331,6 @@ function createDiscovery() {
     const item=restaurants.find(r=>r.id===matchRoute());
     if(item)menu(item);else openList();
   });
-  return {navigate,load,openList,card,menu,failure,isChat:()=>view==="talk"};
+  return {navigate,load,openList,card,menu,failure,syncCart,
+    isChat:()=>view==="talk",inRestaurants:()=>view==="places"};
 }

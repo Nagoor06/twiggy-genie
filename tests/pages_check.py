@@ -223,6 +223,79 @@ def run():
         assert not page.evaluate("api('orders')")
         assert not errors and not unexpected, (errors, unexpected)
         print("Another pick and confirmed city switch buttons passed.")
+
+        # Exercise the static worker with the same Add, stepper, cart and switch
+        # controls used in production. Do not submit any chat turns while shopping.
+        page.locator("[data-page=places]").click()
+        places = page.locator("#places .place")
+        places.first.click()
+        first = page.locator(".dish-card").first
+        expect(first).to_be_visible()
+        first_name = first.locator("h3").inner_text()
+        page.locator("#menu-search").fill(first_name)
+        draft = "something for later"
+        page.locator("#prompt").fill(draft)
+        menu_url, bubbles = page.url, page.locator(".bubble").count()
+        first.locator(".menu-pick").click()
+        expect(first.locator(".step b")).to_have_text("1")
+        expect(page.locator("#cart-peek")).to_contain_text("1 item")
+        expect(page.locator("#menu-search")).to_have_value(first_name)
+        assert page.url == menu_url
+        expect(page.locator("#menu-view")).to_be_visible()
+        first.locator(".step button").last.click()
+        expect(first.locator(".step b")).to_have_text("2")
+        page.locator("#cart-peek").click()
+        expect(page.locator("#basket .step b")).to_have_text("2")
+        page.locator("#basket .step button").first.click()
+        expect(page.locator("#basket .step b")).to_have_text("1")
+        page.locator("#close-cart").click()
+        expect(first.locator(".step b")).to_have_text("1")
+        first.locator(".step button").first.click()
+        expect(first.locator(".menu-pick")).to_be_visible()
+        expect(page.locator("#cart-peek")).to_be_hidden()
+        page.locator("#menu-search").fill("")
+        # Two different dishes from this menu fit within the guest budget.
+        cards = page.locator(".dish-card")
+        cards.first.locator(".menu-pick").click()
+        expect(page.locator("#count")).to_have_text("1")
+        cards.nth(1).locator(".menu-pick").click()
+        expect(page.locator("#count")).to_have_text("2")
+        held = page.evaluate("api('cart')")
+        assert len(held["items"]) == 2
+        while held["total"] + held["items"][0]["price"] <= held["budget"]:
+            first.locator(".step button").last.click()
+            page.wait_for_function("!busy")
+            updated = page.evaluate("api('cart')")
+            assert updated["total"] > held["total"]
+            held = updated
+        first.locator(".step button").last.click()
+        expect(page.locator("#toast")).to_contain_text("limit")
+        assert page.evaluate("api('cart')") == held
+        assert page.url == menu_url
+        page.locator("#back").click()
+        places.nth(1).click()
+        expect(page.locator(".menu-pick").first).to_be_visible()
+        second_url = page.url
+        page.locator(".menu-pick").first.click()
+        modal = page.locator("#basket-choice")
+        modal.get_by_role("button", name="Cancel").click()
+        assert page.evaluate("api('cart')") == held
+        page.locator(".menu-pick").first.click()
+        modal.get_by_role("button", name="Keep both carts").click()
+        expect(page.locator("#cart-peek")).to_contain_text("2 carts")
+        assert page.evaluate("api('cart').then(c=>c.saved.items)") == held["items"]
+        assert page.url == second_url
+        expect(page.locator("#prompt")).to_have_value(draft)
+        expect(page.locator(".bubble")).to_have_count(bubbles)
+        expect(page.locator("[data-page=places]")).to_have_attribute("aria-pressed", "true")
+        page.locator("#cart-peek").click()
+        page.locator("#basket").get_by_role("button", name="Review order").click()
+        settle()
+        expect(page.locator(".reply").last.locator(".receipt")).to_be_visible()
+        expect(page.locator(".bubble")).to_have_count(bubbles + 1)
+        assert not page.evaluate("api('orders')")
+        assert not errors and not unexpected, (errors, unexpected)
+        print("Menu edits, draft, limits and restaurant switches stayed in Restaurants until review.")
         browser.close()
 
 

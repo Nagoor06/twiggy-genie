@@ -233,14 +233,39 @@ def check_discovery(browser, url, sizes=(320,390,1440)):
             food=card.locator(".menu-pick")
         else:
             amount=page.locator(".dish-footer strong").first.text_content()
-        with page.expect_request("**/api/chat") as added:
+        # An Add is a direct basket edit. Keep the selected variant, draft and
+        # restaurant route intact until the customer explicitly reviews.
+        page.locator("#prompt").fill("draft")
+        route=page.url
+        turns=[]
+        page.on("request",lambda request:turns.append(request.url) if request.url.endswith("/api/chat") else None)
+        if variant.count():
+            selected=variant.input_value()
+        with page.expect_request(lambda r:r.url.endswith("/api/cart") and r.method=="POST") as added:
             food.click()
-        dish_id=added.value.post_data_json["message"].split()[-1]
+        body=added.value.post_data_json
+        assert body["mode"]=="add" and "expected_revision" in body
+        expect(page.locator("#count")).to_have_text("1")
+        expect(page.locator("#menu-view")).to_be_visible()
+        expect(page.locator('[data-page=places]')).to_have_attribute("aria-pressed","true")
+        expect(page.locator("#prompt")).to_have_value("draft")
+        expect(page.locator(".dish-footer .step b")).to_have_text("1")
+        if variant.count():
+            expect(variant).to_have_value(selected)
+        assert page.url==route
+        expect(page.locator(".reply,.receipt")).to_have_count(0)
+        assert page.request.get(url.rstrip("/")+"/api/cart").json()["items"][0]["id"]==body["dish_id"]
+        assert not turns,turns
+        visible_layout(page)
+        capture(page,f"menu-added-{w}")
+        if w<=880:
+            page.locator("#mobile-cart").click()
+        expect(page.locator("#basket")).to_contain_text(amount)
+        page.locator("#basket").get_by_role("button",name="Review order").click()
         expect(page.locator(".receipt")).to_be_visible(timeout=25000)
         expect(page.locator(".receipt")).to_contain_text(amount)
         expect(page.locator("#send")).to_be_enabled(timeout=15000)
-        expect(page.locator("#count")).to_have_text("1")
-        assert page.request.get(url.rstrip("/")+"/api/cart").json()["items"][0]["id"]==dish_id
+        assert len(turns)==1
         page.locator('[data-page=places]').click()
         expect(page.locator("#directory")).to_be_visible()
         page.locator('[data-page=talk]').click()
@@ -363,9 +388,12 @@ def check_recovery(browser,url):
     def lost_write(route):
         calls.append(route.request.method)
         route.fulfill(status=503,body="Unavailable")
-    page.route("**/api/chat",lost_write)
+    page.route("**/api/cart",lambda route:lost_write(route) if route.request.method=="POST" else route.continue_())
     page.locator(".menu-pick").first.tap()
-    expect(page.locator("#messages")).to_contain_text("Check your cart")
+    expect(page.locator("#toast")).to_contain_text("Check your cart")
+    expect(page.locator("#menu-view")).to_be_visible()
+    expect(page.locator("#count")).to_have_text("0")
+    expect(page.locator(".reply")).to_have_count(0)
     expect(page.locator("#send")).to_be_enabled()
     assert calls==["POST"],calls
     assert not errors,errors
