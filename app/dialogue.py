@@ -69,11 +69,6 @@ def early_reply(text, state, cart):
         extra = f" Your ₹{cart['total']:,} cart is still here." if cart["items"] else ""
         return prompt("Hi!"+extra+" I can find breakfast, open a menu or help with your cart.",
                       "Breakfast ideas", "Show restaurants", "Review cart" if extra else "Show options")
-    if re.fullmatch(r"(?:delete|clear|empty|remove) (?:my |the )?card(?: please)?", text):
-        if not cart["items"]:
-            return prompt("Your food cart is already empty. No payment cards are stored here.", "Show options")
-        return prompt(f"Did you mean clear your ₹{cart['total']:,} food cart? Say “clear cart” or “keep cart”.",
-                      "Clear cart","Keep cart")
     if re.search(r"\b(?:exceed|go over|over the budget|raise (?:my |the )?budget|increase (?:my |the )?budget|change budget|change my budget)\b", text) and not re.search(r"\d",text):
         return budget_followup(state,cart)
     if re.search(r"\b(?:don['’]?t|do not|not that|not this|didn['’]?t|never add|never order)\b",text):

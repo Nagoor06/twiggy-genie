@@ -1,7 +1,7 @@
 "use strict";
 
 // The server owns the conversation. This controller owns audio turn-taking.
-// Interruptions are opt-in per session and always disabled for checkout.
+// Interruptions are opt-in and disabled for checkout and sensitive changes.
 // Only a new, final, command-like transcript can interrupt playback. Sound
 // amplitude, interim captions, and empty recognition sessions never send a turn.
 function createVoice({send, busy, notify, ready}) {
@@ -12,7 +12,7 @@ function createVoice({send, busy, notify, ready}) {
   const synth=window.speechSynthesis;
   let active=false, speaker=false, audioChosen=false, recognizer=null, speech=null;
   let restart, idle, speechTimer, startTimer, started=0, failures=0, retries=0, drainChecks=0;
-  let playbackRecognition=false, pending="", checkout=false, echoText="", micReadyAt=0;
+  let playbackRecognition=false, pending="", checkout=false, guarded=false, echoText="", micReadyAt=0;
   const outputTailMs=220, echoWindowMs=4500;
 
   const words=text=>text.toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
@@ -60,7 +60,7 @@ function createVoice({send, busy, notify, ready}) {
   }
   function playbackStatus(){
     if(active)show("Speaking","speak",checkout?"Listen to the total, then approve or decline":
-      playbackRecognition?"Speak a new command to interrupt":"Listening resumes after this reply");
+      playbackRecognition&&!guarded?"Speak a new command to interrupt":"Listening resumes after this reply");
   }
   function setSpeaker(on){
     speaker=Boolean(on&&synth);
@@ -94,7 +94,7 @@ function createVoice({send, busy, notify, ready}) {
     pause();
     quiet();
     clearTimeout(idle);
-    checkout=false;
+    checkout=guarded=false;
     pending="";
     echoText="";
     if(!audioChosen)setSpeaker(false);
@@ -106,7 +106,7 @@ function createVoice({send, busy, notify, ready}) {
     idle=setTimeout(()=>stop("Voice stopped after 90 seconds of inactivity."),90000);
   }
   function canListen(){
-    return active && !busy() && !recognizer && (!speech || (playbackRecognition && !checkout));
+    return active && !busy() && !recognizer && (!speech || (playbackRecognition && !guarded));
   }
   function resume(delay=0){
     clearTimeout(restart);
@@ -146,7 +146,7 @@ function createVoice({send, busy, notify, ready}) {
         const phrase=results.map(item=>item[0].transcript).join(" ").trim();
         const normalized=words(phrase);
         if(normalized)rec.hadResult=true;
-        if(!normalized||filler.test(normalized))return;
+        if(!normalized||filler.test(normalized)||/^[a-z]$/.test(normalized))return;
         const during=Boolean(speech);
         const final=results.every(item=>item.isFinal);
         const confidence=results[results.length-1]?.[0]?.confidence;
@@ -180,8 +180,8 @@ function createVoice({send, busy, notify, ready}) {
           notify(playbackRecognition?"Interruptions on for this session. Use headphones to prevent echo.":"Interruptions off.");
           return resume();
         }
-        if(uncertain&&checkout&&approval.test(normalized)){
-          show("Listening","listen","I didn't catch that. Please repeat your approval.");
+        if(uncertain && (guarded || /^(?:(?:genie|please|okay|yeah|ok) )?(?:clear|delete|empty|remove)\b/.test(normalized))){
+          show("Listening","listen","I didn't catch that. Please repeat your request.");
           return;
         }
         pause();
@@ -265,6 +265,7 @@ function createVoice({send, busy, notify, ready}) {
     const context=result.conversation;
     checkout=context?["review","final"].includes(context.state):
       ["preview","voice_check","reconfirm"].includes(result.kind);
+    guarded=checkout || ["move","city","clear_confirm"].includes(context?.state);
     pending=context?.hint || (result.suggestions?.length?"Try “"+result.suggestions[0]+"”":"");
     if(active)armIdle();
     if(!speaker||!synth||document.hidden||typeof SpeechSynthesisUtterance==="undefined")return resume();
@@ -272,13 +273,24 @@ function createVoice({send, busy, notify, ready}) {
     quiet();
     let line=result.text.replace(/₹([\d,]+)/g,"$1 rupees");
     if(result.kind==="switch")line=line.replace(/keep both carts/gi,"have separate baskets at both restaurants");
-    if(result.options?.length){
+    if(result.surprise && result.options?.length===1){
+      const pick=result.options[0];
+      line="Another pick is "+pick.name+" from "+pick.restaurant+" for "+
+        (pick.price*result.portions)+" rupees. Your cart is unchanged. Would you like to choose it?";
+    }else if(result.options?.length){
       const names=result.options.map((d,i)=>(i+1)+". "+d.name+", "+(d.price*result.portions)+" rupees.");
       const lead=result.kind==="over_budget"||result.kind==="unavailable"?
         result.text.split(" Nothing added")[0].replace(/₹([\d,]+)/g,"$1 rupees"):"Here are the choices.";
       line=lead+" "+names.join(" ")+" Which would you like?";
     }else if(result.restaurants?.length){
       line=result.restaurants.slice(0,3).map((r,i)=>(i+1)+". "+r.name+", "+r.eta_minutes+" minutes.").join(" ")+" Which menu would you like?";
+    }
+    if(context?.state==="clear_confirm"){
+      line="Should I empty your food cart?";
+    }
+    if(context?.state==="move"){
+      // Never play back the exact destructive command over the speaker.
+      line=line.split("Say “")[0]+" Use the choices on screen or say the switch command shown there.";
     }
     if(checkout){
       const cart=result.cart||result.basket;

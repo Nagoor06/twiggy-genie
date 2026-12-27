@@ -184,13 +184,51 @@ async def interpret(message):
         return {}
 
 
+def city_request(text, awaiting=False):
+    """Return (patch, needs_clarification) for a complete location request.
+
+    A noisy city can only be proposed. The next turn must resolve it before
+    any part of a combined city/diet change is applied.
+    """
+    from .catalog import CENTRES
+
+    text = text.removeprefix("no, ").removeprefix("actually ").strip()
+    parts = re.split(r"\s+and\s+", text)
+    if len(parts) > 2:
+        return None
+    diet = {}
+    if len(parts) == 2:
+        for i, part in enumerate(parts):
+            parsed = profile_command(part)
+            if parsed and "diet" in parsed:
+                diet = parsed
+                text = parts[1-i]
+                break
+        if not diet:
+            return None
+    match = re.fullmatch(r"(?:(?:can|could) you )?(?:change|set|update|switch|make|save) "
+                         r"(?:(?:my|the) )?(?:(?:delivery )?(?:city|location)(?: to)?|to)(?: (.+))?", text)
+    name = (match[1] or "") if match else text
+    names = {city.lower(): city for city in CENTRES}
+    names.update({"bangalore": "Bengaluru", "new delhi": "Delhi"})
+    if name in names and (match or awaiting or diet):
+        return ({"city": names[name], **diet}, False)
+    # Keep unrelated "switch to ..." and "change to ..." requests out of this flow.
+    if not match or not re.search(r"\b(city|location)\b", text):
+        return None
+    found = {city for key, city in names.items() if re.search(rf"\b{key}\b", name)}
+    if len(found) == 1:
+        return ({"city": found.pop(), **diet}, True)
+    return (diet, True)
+
+
 def profile_command(text):
     """Only explicit, complete profile instructions may edit saved preferences."""
     text = re.sub(r"^(?:please |can you |could you )+", "", text).removesuffix(" please").strip()
     text = re.sub(r"\bnon\s*vegetarian\b", "nonveg", text)
     start = r"(?:update|set|change|switch|make|save)(?: my| the)? "
     diet = r"(?:diet(?:ary)?(?: preferences?)?|food preferences?|preferences?|profile)"
-    m = re.fullmatch(start + r"(?:" + diet + r" )?(?:to |as |me )?(nonveg|veg|vegetarian|jain|eggetarian)", text)
+    m = re.fullmatch(start + r"(?:" + diet + r" )?(?:to |as |me |it )?(nonveg|veg|vegetarian|jain|eggetarian)", text)
     if m:
         return {"diet": {"vegetarian": "veg"}.get(m[1], m[1])}
     text = re.sub(r"\b(?:one |a )thousand\b", "1000", text)

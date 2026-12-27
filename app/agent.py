@@ -1,5 +1,6 @@
 """Explicit dialogue states. Only the consent transition can reach place_order."""
 import re
+import secrets
 import time
 
 from . import language as nlu
@@ -105,19 +106,21 @@ class Genie:
                                   replace_dish_id=replace, expected_revision=cart["revision"], **rules)
         return await self.preview(updated, prefix)
 
-    def settings(self, patch):
+    def settings(self, patch, *, clear_revision=None):
         previous_rules = self.state.get("rules", {})
         quote = self.state.get("quote")
         self.flow.reset()
         names = {"veg": "Vegetarian", "nonveg": "Non-vegetarian", "jain": "Jain", "eggetarian": "Eggetarian"}
         if patch:
             try:
-                self.profile, cart = change_preference(self.uid, self.profile, patch)
+                self.profile, cart = change_preference(self.uid, self.profile, patch, clear_revision=clear_revision)
             except RuleError as exc:
                 return message("profile_conflict", f"{exc} I kept your original preferences. "
                                "Review your carts before changing settings.")
             suffix = " I kept your cart." if cart.items else " Nothing added to your cart."
-            if "diet" in patch:
+            if "city" in patch and "diet" in patch:
+                label = f"Delivery city set to {self.profile.city}. Diet set to {names[self.profile.diet]}."
+            elif "diet" in patch:
                 label = "Diet set to " + names[self.profile.diet] + "."
             elif "budget" in patch:
                 label = f"Budget set to ₹{self.profile.budget}."
@@ -134,6 +137,8 @@ class Genie:
             label, suffix = "Here are your current preferences.", " Use Edit to make changes."
         if not patch:
             suffix = f" Your per-order budget is ₹{self.profile.budget:,}. Use Edit to make changes."
+        if clear_revision is not None:
+            suffix = " Your new cart is empty."
         return message("profile", label + suffix, settings={
             "diet": names[self.profile.diet], "budget": self.profile.budget,
             "city": self.profile.city, "allergens": self.profile.allergens})
@@ -163,6 +168,31 @@ class Genie:
 
     def clarify(self, cart, repeat=False):
         phase = self.flow.phase
+        if phase == Phase.PORTIONS:
+            count = self.state.get("portions")
+            if count:
+                unit = "portion" if count == 1 else "portions"
+                return dialogue.prompt(f"Which dish would you like {count} {unit} of?", "Show options", "Keep cart")
+            return dialogue.prompt("Your cart is empty. How many portions should I look for?",
+                                   "Make it 2", "Make it 3")
+        if phase == Phase.CLEAR_CONFIRM:
+            return dialogue.prompt(f"Should I clear your ₹{cart['total']:,} food cart? Say yes or no.",
+                                   "Clear cart", "Keep cart")
+        if phase in {Phase.CITY, Phase.MOVE}:
+            patch = self.state.get("patch", {})
+            city = patch.get("city")
+            diet = patch.get("diet")
+            diet_label = {"veg": "vegetarian", "nonveg": "non-vegetarian"}.get(diet, diet)
+            change = f" and set your diet to {diet_label}" if diet else ""
+            if phase == Phase.MOVE:
+                what = ("both carts" if cart["items"] else "your saved cart") if cart.get("saved") else f"your ₹{cart['total']:,} cart"
+                return dialogue.prompt(f"To switch to {city}{change}, I’d need to empty {what}. "
+                                       "Say “clear and switch” to do that, or “keep cart” to stay here.",
+                                       "Clear and switch", "Keep cart", kind="profile_conflict")
+            if city:
+                return dialogue.prompt(f"Did you mean to switch to {city}{change}?", city, "No")
+            return dialogue.prompt("Which delivery city should I use? I can deliver in Bengaluru, Chennai, "
+                                   "Delhi, Hyderabad, Mumbai or Pune.", "Edit preferences")
         if phase == Phase.SWITCH:
             choices = "Replace your current cart or keep it?"
             if self.state["can_compare"]:
@@ -197,6 +227,11 @@ class Genie:
         if changed and previous in CHECKOUT and (action in {Action.CLARIFY, Action.REPEAT} or
                                                   (voice and nlu.voice_affirmation(raw))):
             return question("Your cart changed. Review it again before confirming.")
+        if action == Action.ANOTHER:
+            # Keep the last search filters but discard any outstanding checkout.
+            search = self.state["surprise"]
+            self.flow.enter(Phase.READY)
+            return await self.select(cart, search["prefs"], search["qty"], None, True, True, "surprise me")
         if phase in CHECKOUT:
             if action in {Action.APPROVE, Action.REPEAT, Action.CLARIFY}:
                 return await self.checkout(cart, action)
@@ -217,13 +252,44 @@ class Genie:
             if not patch:
                 return question("Which budget between 1 and 100,000 rupees should I use?")
             return self.settings(patch)
+        if action == Action.EXPIRED:
+            self.flow.enter(Phase.READY)
+            return dialogue.prompt("That request expired. I kept your settings and cart. What would you like to do?",
+                                   "Review cart", "Edit preferences")
+        if action == Action.INCOMPLETE:
+            self.flow.enter(Phase.READY)
+            return dialogue.prompt("I left your cart unchanged. I can help with food, but I don’t manage payment cards. "
+                                   "What would you like to do?", "Review cart", "Clear cart", "Keep cart")
+        if action == Action.ASK_CLEAR:
+            if phase == Phase.CLEAR_CONFIRM and not voice:
+                return dialogue.prompt("I can’t delete payment cards. To empty the food cart, choose Clear cart below.",
+                                       "Clear cart", "Keep cart")
+            if not cart["items"]:
+                self.flow.enter(Phase.READY)
+                return dialogue.prompt("Your active food cart is already empty.", "Show options")
+            self.flow.enter(Phase.CLEAR_CONFIRM, until=time.time()+45)
+            return self.clarify(cart)
+        if action == Action.ASK_CITY:
+            self.flow.enter(Phase.CITY, patch=decision.patch, until=time.time()+60)
+            return self.clarify(cart)
+        if action == Action.MOVE:
+            return self.settings(decision.patch, clear_revision=cart["revision"])
         if action == Action.PROFILE:
-            return self.settings(nlu.profile_command(text) or {})
+            patch = decision.patch or {}
+            if (patch.get("city", self.profile.city) != self.profile.city
+                    and (cart["items"] or cart.get("saved"))):
+                self.flow.enter(Phase.MOVE, patch=patch, until=time.time()+60)
+                return self.clarify(cart)
+            return self.settings(patch)
         if action == Action.REVIEW:
             return await self.preview(cart)
         if action == Action.CLEAR:
             self.flow.reset()
-            return await self.change(cart, "", 0, "clear")
+            if not cart["items"]:
+                return message("cart", "Your active cart is already empty.", cart=cart)
+            result = await self.change(cart, "", 0, "clear")
+            result["text"] = "Your cart is empty." if not cart.get("saved") else "I cleared the active cart. Your saved cart is still available."
+            return result
         if action == Action.SWITCH:
             if not cart.get("saved"):
                 return dialogue.prompt("You have no second cart yet. Choose another restaurant to compare.", "Restaurants","Review cart")
@@ -284,6 +350,8 @@ class Genie:
             text = "show options"
         if action == Action.RESIZE:
             return await self.resize(cart, text)
+        if phase in {Phase.CLEAR_CONFIRM, Phase.MOVE, Phase.CITY}:
+            self.flow.enter(Phase.READY)
         return await self.request(cart, raw, text)
 
     async def page(self, cart, text):
@@ -310,6 +378,12 @@ class Genie:
         qty, uncertain = matching.edit_quantity(text, True)
         if not 1 <= qty <= 99:
             return question("How many portions would you like, from 1 to 99?")
+        if self.flow.phase == Phase.PORTIONS:
+            if uncertain:
+                return dialogue.prompt(f"Did you mean {qty} portions? Say the number again to confirm.",
+                                       f"Make it {qty}", "Keep cart")
+            self.flow.enter(Phase.PORTIONS, portions=qty)
+            return self.clarify(cart)
         target = next((d for d in cart["items"] if d["id"] == self.state["quantity"]), None)
         if self.state.get("proposal"):
             return await self.resize_proposal(cart, self.state["proposal"], qty, uncertain)
@@ -418,6 +492,9 @@ class Genie:
         swap = bool(re.search(r"\b(swap|replace|switch|instead|less spicy|milder|more spicy|spicier)\b", rest))
         remove = rest.startswith(("remove ", "delete ", "drop "))
         resize = spoken_qty is not None or bool(re.search(r"\b(make (?:it|that)|change (?:it )?to|double|quantity|two instead)\b", rest))
+        if not items and rest in {"quantity", "change quantity", "set quantity", "change the quantity"}:
+            self.flow.enter(Phase.PORTIONS)
+            return self.clarify(cart)
         if (swap or remove or resize) and not items:
             return question("Your cart is empty. Which dish should I start with?")
         target = None
@@ -443,6 +520,8 @@ class Genie:
         if resize and not swap and not qty:
             self.flow.enter(Phase.QUANTITY, quantity=target["id"])
             return dialogue.prompt(f"How many portions of {target['name']} would you like?", "Make it 2", "Make it 3", "Keep cart")
+        if self.flow.phase == Phase.PORTIONS and (terms or text in {"show options", "show me options"}):
+            qty = qty or self.state.get("portions")
         qty = qty or (target["quantity"] if target else 1)
         prefs = nlu.preferences(rest)
         fuzzy = False
@@ -475,8 +554,11 @@ class Genie:
         browse = browse or fuzzy or breakfast or bool(prefs.get("snack"))
         # A fresh recommendation while a cart exists should not add a duplicate
         # or silently limit discovery to the current restaurant.
-        if items and not target and not prefs.get("dish_query") and not prefs.get("query"):
-            browse = browse or surprise or bool(prefs and re.search(r"\b(?:meal|something|ideas)\b", rest))
+        if items and not target:
+            if surprise:
+                browse = True
+            elif not prefs.get("dish_query") and not prefs.get("query"):
+                browse = browse or bool(prefs and re.search(r"\b(?:meal|something|ideas)\b", rest))
         if prefs.get("query","").startswith("R") and "dish_query" not in prefs and not surprise:
             browse = True
         if not (prefs or browse or surprise or
@@ -485,6 +567,8 @@ class Genie:
                 re.search(r"\b(lunch|dinner|breakfast|snack|meal|food|khana)\b", rest)):
             prefs = await nlu.interpret(raw)
             if not prefs:
+                if self.flow.phase == Phase.PORTIONS:
+                    return self.clarify(cart)
                 return dialogue.retry(self.state, cart)
         self.flow.enter(Phase.READY, breakfast=breakfast)
         return await self.select(cart, prefs, qty, target, browse, surprise, rest, guessed=fuzzy)
@@ -508,6 +592,36 @@ class Genie:
                         breakfast=self.state.get("breakfast", False))
         return message("options", lead, options=options, portions=qty, more=more,
                        limit=min(self.profile.budget,self.state["rules"].get("max_total",self.profile.budget)))
+
+    def surprise_pick(self, candidates, cart):
+        """Sample highly ranked dishes without repeating sizes or other branches."""
+        def base(dish):
+            return dish["name"].split(" (")[0].casefold()
+
+        occupied = {base(d) for basket in (cart, cart.get("saved")) if basket for d in basket["items"]}
+        unique = {}
+        for restaurant, dish in candidates:
+            name = base(dish)
+            if name not in occupied:
+                unique.setdefault(name, (restaurant, dish))
+        history = self.state.setdefault("recent_picks", [])
+        unseen = [name for name in unique if name not in history]
+        if unseen:
+            # Ranking has already accounted for meal time, ratings and delivery.
+            # Prefer a different kind of dish within the top group, e.g. a
+            # vada after a dosa, before suggesting a second kind of dosa.
+            top = unseen[:3]
+            last = history[-1].split()[-1] if history else None
+            selected = secrets.choice([name for name in top if name.split()[-1] != last] or top)
+        else:
+            # Rotate the least recently seen eligible dish only after exhausting
+            # the current pool. A one-dish pool must not loop forever.
+            selected = next((name for name in history[:-1] if name in unique), None)
+            if selected is None:
+                return None
+            history.remove(selected)
+        history.append(selected)
+        return unique[selected]
 
     async def select(self, cart, prefs, qty, target, browse, surprise, text, offset=0, guessed=False, alternative=False):
         rules = self.state["rules"]
@@ -545,7 +659,7 @@ class Genie:
             return (prefer_meat and d["veg_type"] != "nonveg"), -score, d["price"], d["id"]
         candidates = [(r, d) for r in results["restaurants"] if not same or r["id"] == same
                       for d in r["matches"] if not target or d["id"] != target["id"]]
-        if not query and prefs.get("cuisine") != "Desserts" and not browse:
+        if not query and prefs.get("cuisine") != "Desserts" and (not browse or surprise):
             candidates = [pair for pair in candidates if pair[0]["cuisine"] != "Desserts"]
         candidates.sort(key=rank)
         if not candidates:
@@ -560,6 +674,21 @@ class Genie:
                 return dialogue.prompt(f"No matching {prefs['dish_query']} at {branch.name}. Your cart is unchanged.",
                                        "Show menu "+branch.name, "Other restaurants", kind="unavailable")
             return await self.unavailable(args, qty, used, cap, same)
+        if surprise and not target:
+            pick = self.surprise_pick(candidates, cart)
+            if pick is None:
+                return dialogue.prompt("I’m out of different picks that fit these preferences. "
+                                       "Would you like to browse the menu?", "Show options", "Edit preferences")
+            r, d = pick
+            candidates = [pick]
+            if browse:
+                lead = f"My next {meal} pick is {d['name']} from {r['name']}."
+                if cart["items"]:
+                    lead += " Your cart is unchanged."
+                result = self.show_choices([{**d, "restaurant": r["name"]}], qty, lead)
+                result["surprise"] = True
+                self.state["surprise"] = {"prefs": prefs, "qty": qty}
+                return result
         if browse:
             options, seen = [], set()
             for r, d in candidates:
@@ -597,9 +726,13 @@ class Genie:
             raise RuleError("That dish is no longer available.")
         if (explicit_pick or alternative) and not target:
             return await self.choose(cart, {**d, "restaurant": r["name"]}, qty)
-        return await self.change(cart, d["id"], qty, "swap" if target else "add",
-                                 target["id"] if target else None,
-                                 f"My {meal} pick is " if surprise else "")
+        result = await self.change(cart, d["id"], qty, "swap" if target else "add",
+                                   target["id"] if target else None,
+                                   f"My {meal} pick is " if surprise else "")
+        if surprise:
+            result["surprise"] = True
+            self.state["surprise"] = {"prefs": prefs, "qty": qty}
+        return result
 
     async def unavailable(self, args, qty, used, cap, same):
         name = args.get("dish_query") or args.get("query") or args.get("cuisine") or "a dish"
