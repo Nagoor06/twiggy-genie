@@ -260,7 +260,7 @@ class Genie:
             page = self.state.get("browse")
             if not page:
                 return self.clarify(cart)
-            rest, rules = nlu.limits(text, self.state["rules"])
+            rest, rules = self.flow.search_limits(text, refine=True)
             prefs = dict(page["prefs"])
             for key in ("min_spice", "max_spice"):
                 if "spicy" in rest or "mild" in rest:
@@ -342,7 +342,7 @@ class Genie:
         if early:
             return early
         proposal = self.state.get("proposal")
-        rest, rules = self.flow.search_limits(text, refine=refine, has_items=bool(items))
+        rest, rules = self.flow.search_limits(text, refine=refine)
         self.state.update(rules=rules, revision=cart["revision"])
         places = self.state.get("places", [])
         options = self.state.get("options", [])
