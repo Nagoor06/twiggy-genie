@@ -124,6 +124,29 @@ class PagesRuntimeTest(unittest.IsolatedAsyncioTestCase):
         await self.say("1 biryani")
         self.assertFalse((await self.api("cart"))["items"])
 
+    async def test_new_search_restores_budget_with_an_existing_cart(self):
+        await self.profile("Hyderabad")
+        original = (await self.say("order idli sambar"))["cart"]
+        await self.say("Find me a dessert under ₹200")
+        await self.say("A light, mild meal")
+        await self.say("Find me a dessert under ₹200")
+        offers = (await self.say("Show options"))["options"]
+        self.assertTrue(all(d["price"] < 200 for d in offers))
+        await self.say("snake ideas")
+        await self.say("give me one day")
+        result = await self.say("1 biryani")
+        self.assertEqual(result["kind"], "switch")
+        self.assertIn("Biryani", result["text"])
+        self.assertEqual(result["basket"]["items"], original["items"])
+        self.assertFalse(await self.api("orders"))
+
+    async def test_new_search_preserves_earlier_general_budget(self):
+        await self.profile("Hyderabad")
+        await self.say("Show options under 200")
+        await self.say("Find me a dessert under 150")
+        await self.say("1 biryani")
+        self.assertFalse((await self.api("cart"))["items"])
+
     async def test_sorting_keeps_menu_and_selects_the_displayed_item(self):
         await self.say("Find me a dessert under ₹200")
         for order, field in (("Fastest first", "eta_minutes"), ("Fastest first", "eta_minutes"),

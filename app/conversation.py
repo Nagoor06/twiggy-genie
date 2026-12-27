@@ -102,7 +102,7 @@ class Conversation:
 
     def enter(self, phase, **slots):
         """Replace the prior question and all of its slots, including any approval."""
-        shared = {key: self.data[key] for key in ("rules", "revision", "price_topic") if key in self.data}
+        shared = {key: self.data[key] for key in ("rules", "revision", "search_cap") if key in self.data}
         self.data.clear()
         self.data.update(shared, phase=phase, **slots)
 
@@ -118,12 +118,17 @@ class Conversation:
         self.data.setdefault("rules", {"exclude_allergens": []})
         return changed
 
-    def search_limits(self, text, *, refine, has_items):
-        """Keep a request-specific price for follow-ups. Never relax a cart or saved limit."""
+    def search_limits(self, text, *, refine=False):
+        """A search may narrow an existing budget until the cart changes."""
         previous = self.data.get("rules", {})
         rest, current = nlu.limits(text, {})
-        prior_topic = self.data.get("price_topic")
-        if "max_total" in current or prior_topic:
+        revision = self.data.get("revision")
+        cap = self.data.get("search_cap")
+        if cap and cap["revision"] != revision:
+            # The chosen item is now in the cart. Its limits apply to edits too.
+            self.data.pop("search_cap")
+            cap = None
+        if "max_total" in current or cap:
             prefs = nlu.preferences(rest)
             topic = prefs.get("cuisine") or prefs.get("dish_query")
             if not topic and prefs.get("snack"):
@@ -131,12 +136,22 @@ class Conversation:
             if not topic and re.search(r"\b(?:meal|breakfast|surprise)\b", rest):
                 topic = "meal"
             if "max_total" in current:
-                self.data["price_topic"] = topic
-            elif (not has_items and not refine and topic and topic != prior_topic
+                prior = cap["prior"] if cap else previous.get("max_total")
+                self.data["search_cap"] = ({"topic": topic, "revision": revision, "prior": prior}
+                                           if topic else None)
+            elif (cap and not refine and topic and topic != cap["topic"]
                   and self.phase in {Phase.ALTERNATIVES, Phase.DISHES}
                   and not re.search(r"\b(?:same|instead|also|that limit|that budget)\b", rest)):
-                previous = {k: v for k, v in previous.items() if k != "max_total"}
-                self.data.pop("price_topic", None)
+                # A different search restores the pre-search limit even if there
+                # was already a basket. Keep the user's diet and exclusions.
+                previous = dict(previous)
+                if cap["prior"] is None:
+                    previous.pop("max_total", None)
+                else:
+                    previous["max_total"] = cap["prior"]
+                self.data.pop("search_cap")
+        if not previous:
+            return rest, current
         return nlu.limits(text, previous)
 
     def public(self):

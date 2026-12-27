@@ -28,7 +28,7 @@ Choose **Spicy & bold** and open **How Genie helped** to see a short summary of 
 
 Use **Settings → Pages → Deploy from a branch** and publish the root of `gh-pages`. The static build contains `index.html`, `pages/`, the browser assets, the Python modules listed in `pages/worker.js` and the restaurant and dish JSON files. The worker handles eligible menus, conversation and orders in memory. It never calls a separate hosted API. A new release must update the deployment branch.
 
-The standard Python suite also runs the Pages adapter directly. It tests all four shortcuts, biryani and snack searches for every city and diet. A search can legitimately return no eligible dishes. For example, Hyderabad has no open dessert restaurant in this dataset. “Show options” keeps the dessert price cap for alternatives. A new dish search with an empty basket can switch back to the saved budget. General spending limits and dietary exclusions still apply.
+The standard Python suite also runs the Pages adapter directly. It tests all four shortcuts, biryani and snack searches for every city and diet. A search can legitimately return no eligible dishes. For example, Hyderabad has no open dessert restaurant in this dataset. “Show options” keeps the dessert price cap for alternatives. A new dish search restores the previous budget if the cart did not change during the search. General spending limits and dietary exclusions still apply.
 
 With Playwright and Chromium installed, run `python -m tests.pages_check`. This exercises the app under a repository subpath and checks that no server requests escape the demo. It loads the pinned runtime over HTTPS. For an offline test, set `PYODIDE_CACHE` to the directory containing the same Pyodide distribution and wheels.
 
