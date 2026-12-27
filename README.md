@@ -4,9 +4,9 @@ Order from a seeded food catalogue through an MCP client or a streaming web chat
 
 **Stack** · FastAPI, SQLite, official MCP Python SDK, browser JavaScript, server-sent events. Python 3.12 is the tested interpreter. Local mode requires no model key.
 
-## Try the ordering flow
+## [Open Twiggy Genie on GitHub Pages](https://nagoor06.github.io/twiggy-genie/)
 
-### GitHub Pages demo
+Tap **Talk to Genie** and wait for **Listening**. Try “show restaurants”, “second”, “something cheaper”, then “the first one”. Say “repeat that” to hear the review again or “no” to leave the cart without placing an order.
 
 The [browser build](index.html) uses the same conversation state machine, menu, SQLite cart and simulated checkout as the server. The first visit downloads Pyodide from jsDelivr. Each tab has its own temporary guest session. Reloading clears the entire session. Use sample details. There is no payment, real delivery, remote account or MCP endpoint on Pages.
 
