@@ -1,8 +1,0 @@
-*
-!requirements.txt
-!app/
-!app/**
-!data/
-!data/*.json
-**/__pycache__/
-**/*.pyc
