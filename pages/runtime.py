@@ -17,7 +17,7 @@ async def invoke(name, args):
     # validated commerce functions directly, without a server or credentials.
     tools = {
         "search_restaurants": lambda: shop.search(uid, shop.Filters(**args)),
-        "get_menu": lambda: shop.menu(uid, **args),
+        "get_menu": lambda: shop.menu(uid, args["restaurant_id"]),
         "add_to_cart": lambda: shop.edit(uid, shop.Edit(**args)),
         "view_cart": lambda: shop.view(uid),
         "preview_order": lambda: shop.preview(uid, **args),

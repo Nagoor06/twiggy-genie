@@ -2,7 +2,7 @@
 // Keep Python and SQLite off the main thread so speech callbacks stay responsive.
 const cdn="https://cdn.jsdelivr.net/pyodide/v0.29.3/full/";
 async function read(path) {
-  const response=await fetch("../"+path);
+  const response=await fetch("../"+path+self.location.search);
   if(!response.ok)throw Error("Missing file "+path);
   return response.text();
 }

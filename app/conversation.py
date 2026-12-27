@@ -102,7 +102,7 @@ class Conversation:
 
     def enter(self, phase, **slots):
         """Replace the prior question and all of its slots, including any approval."""
-        shared = {key: self.data[key] for key in ("rules", "revision") if key in self.data}
+        shared = {key: self.data[key] for key in ("rules", "revision", "price_topic") if key in self.data}
         self.data.clear()
         self.data.update(shared, phase=phase, **slots)
 
@@ -117,6 +117,27 @@ class Conversation:
         self.data["revision"] = revision
         self.data.setdefault("rules", {"exclude_allergens": []})
         return changed
+
+    def search_limits(self, text, *, refine, has_items):
+        """Keep a request-specific price for follow-ups. Never relax a cart or saved limit."""
+        previous = self.data.get("rules", {})
+        rest, current = nlu.limits(text, {})
+        prior_topic = self.data.get("price_topic")
+        if "max_total" in current or prior_topic:
+            prefs = nlu.preferences(rest)
+            topic = prefs.get("cuisine") or prefs.get("dish_query")
+            if not topic and prefs.get("snack"):
+                topic = "snacks"
+            if not topic and re.search(r"\b(?:meal|breakfast|surprise)\b", rest):
+                topic = "meal"
+            if "max_total" in current:
+                self.data["price_topic"] = topic
+            elif (not has_items and not refine and topic and topic != prior_topic
+                  and self.phase in {Phase.ALTERNATIVES, Phase.DISHES}
+                  and not re.search(r"\b(?:same|instead|also|that limit|that budget)\b", rest)):
+                previous = {k: v for k, v in previous.items() if k != "max_total"}
+                self.data.pop("price_topic", None)
+        return nlu.limits(text, previous)
 
     def public(self):
         """Only UI guidance crosses the wire, never a checkout capability."""
@@ -228,6 +249,9 @@ class Conversation:
         if text == "edit preferences" or nlu.profile_command(text) is not None:
             return decide(Action.PROFILE)
         text = re.sub(r"\b(?:break fast|brake fast|break first|break upon|breakfasts)\b", "breakfast", text)
+        # This common mishearing is meaningful only as a request to browse snacks.
+        if re.fullmatch(r"(?:(?:show|give|suggest) (?:me )?)?(?:some )?snakes? (?:ideas|options|suggestions)", text):
+            text = "show snack ideas"
         if re.search(r"\b(add|show|view|review)\b", text):
             text = re.sub(r"\b(my |the )?card$", "cart", text)
         return decide(Action.REQUEST)

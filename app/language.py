@@ -100,6 +100,8 @@ def limits(text, previous):
 
 def preferences(text):
     result = {}
+    if re.search(r"\bsnacks?\b", text):
+        result["snack"] = True
     if re.search(r"\bnonveg\b", text):
         result["nonveg_only"] = True
     if re.search(r"\b(mild|less spicy|light|not spicy|no spice|no heat|no chilli|low spice)\b", text):

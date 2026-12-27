@@ -1,6 +1,7 @@
 "use strict";
 (async function bootDemo(){
-  const worker=new Worker("pages/worker.js");
+  const version=new URL(document.currentScript.src).search;
+  const worker=new Worker("pages/worker.js"+version);
   const pending=new Map();
   let sequence=0;
   let failed=false;
@@ -76,7 +77,7 @@
   }
 
   async function template(){
-    const response=await fetch("app/static/index.html");
+    const response=await fetch("app/static/index.html"+version);
     if(!response.ok)throw Error("Missing UI");
     const markup=(await response.text()).replaceAll('"/static/','"app/static/');
     return new DOMParser().parseFromString(markup,"text/html");

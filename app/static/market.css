@@ -81,6 +81,8 @@ nav .plain,#location,#account,.tabs button{color:var(--ink)}
 #voice-hint,#stop-voice{color:#f3edff}
 #stop-voice{background:#ffffff22;border-radius:14px;padding-inline:10px}
 .wave i{background:#ffe290}
+.city-history{margin-bottom:16px;border-bottom:1px solid var(--line)}
+.city-history>summary{padding:12px 0;cursor:pointer;color:var(--dark);font-size:14px;font-weight:700}
 #messages{max-width:780px;padding-top:3px}
 .bubble{color:white;background:linear-gradient(110deg,#6447d7,#5539bc);font-size:15px;box-shadow:0 4px 12px #3915820e}
 .bubble .icon{color:#ffe492}
