@@ -41,7 +41,7 @@ def run():
         page.add_init_script(SPEECH)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("console", lambda msg: print(msg.text, flush=True) if msg.type == "error" else None)
-        page.goto(BASE)
+        page.goto(BASE+"?demo=1")
 
         def ready():
             expect(page.locator("#nearby button").first).to_be_visible(timeout=125000)
@@ -56,7 +56,7 @@ def run():
         for phrase in ["show restaurants", "the second one", "only under 450", "first", "repeat that", "no"]:
             page.locator("#prompt").fill(phrase)
             page.locator("#send").click()
-            page.wait_for_function("!busy")
+            expect(page.locator("#send")).to_be_enabled(timeout=15000)
         expect(page.locator(".receipt")).to_have_count(2)
         assert not page.evaluate("api('orders')")
         print("Contextual selection, repeat and refusal passed.", flush=True)
@@ -67,7 +67,7 @@ def run():
         # Exercise the shared UI buttons themselves. An option selection skips
         # the get_menu step used by a direct recommendation.
         def settle():
-            page.wait_for_function("!busy")
+            expect(page.locator("#send")).to_be_enabled(timeout=15000)
             expect(page.locator(".reply").last).not_to_contain_text("couldn’t finish")
             assert not errors, errors
 
@@ -85,7 +85,7 @@ def run():
             page.locator("#settings [name=city]").select_option(name)
             page.locator("#settings button.primary").click()
             expect(page.locator("#profile")).to_be_hidden()
-            page.wait_for_function("!busy")
+            expect(page.locator("#send")).to_be_enabled(timeout=15000)
             expect(page.locator("#city")).to_have_text(name)
             expect(page.locator("#mobile-city")).to_have_text(name)
             assert page.evaluate("api('cart').then(c=>c.city)") == name
@@ -140,7 +140,7 @@ def run():
 
         def say(text, orders=0):
             expect(state).to_have_text("Listening", timeout=6000)
-            page.wait_for_function("listening !== null")
+            expect(page.locator("#voice-state")).to_have_text("Listening")
             page.evaluate("words=>say(words)", text)
             expect(state).to_have_text("Speaking", timeout=12000)
             assert page.evaluate("listening === null && !overlap")
@@ -180,7 +180,7 @@ def run():
         expect(state).to_have_text("Listening")
         count = page.locator(".bubble").count()
         page.evaluate("say('S')")
-        page.wait_for_function("listening !== null")
+        expect(page.locator("#voice-state")).to_have_text("Listening")
         expect(page.locator(".bubble")).to_have_count(count)
         say("Clear the cut")
         assert page.evaluate("api('cart')") == first
@@ -264,7 +264,7 @@ def run():
         assert len(held["items"]) == 2
         while held["total"] + held["items"][0]["price"] <= held["budget"]:
             first.locator(".step button").last.click()
-            page.wait_for_function("!busy")
+            expect(page.locator("#send")).to_be_enabled(timeout=15000)
             updated = page.evaluate("api('cart')")
             assert updated["total"] > held["total"]
             held = updated

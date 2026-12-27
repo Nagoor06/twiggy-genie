@@ -2,15 +2,37 @@
 
 Order from a seeded food catalogue through an MCP client or a streaming web chat. The same Python commerce functions enforce profile restrictions, cart ownership, prices, opening status and confirmation on both paths.
 
-**Stack** · FastAPI, SQLite, official MCP Python SDK, browser JavaScript, server-sent events. Python 3.12 is the tested interpreter. Local mode requires no model key.
+**Stack** · FastAPI, PostgreSQL or SQLite, official MCP Python SDK, browser JavaScript, server-sent events. Python 3.12 is the tested interpreter. Local mode requires no model key.
 
-## [Open Twiggy Genie on GitHub Pages](https://nagoor06.github.io/twiggy-genie/)
+## Try the hosted app
+
+| Entry point | How to use it |
+| --- | --- |
+| [GitHub Pages frontend](https://nagoor06.github.io/twiggy-genie/?v=6) | Browse, sign up, chat, review and track simulated orders. |
+| [Full app and judging base URL](https://twiggy-genie-nagoor06.onrender.com/) | Same UI, API and MCP on one origin. Use this URL when a browser restricts cross-site cookies. |
+| [API reference](https://twiggy-genie-nagoor06.onrender.com/docs) | Create an isolated profile with `POST /api/eval/token`. |
+| Streamable HTTP | `https://twiggy-genie-nagoor06.onrender.com/mcp` with `Authorization: Bearer <token>` |
+| [Guest sandbox](https://nagoor06.github.io/twiggy-genie/?demo=1) | Runs in the tab with Pyodide. Reload clears everything. No account or remote MCP access in this mode. |
+
+The service may take a minute to wake. Use sample details. All orders and deliveries are simulated. Open **My account → Create account with my preferences** before ordering to keep a profile and order history across sign-ins. Guest carts and past orders stay with the guest. The two web origins have separate browser sessions. Sign in with the same account to see saved data on either one.
+
+To verify the public service after installing dependencies, run the SDK example. It creates its own test identity, lists the tools and stops at the order preview.
+
+```bash
+python mcp_demo.py --base https://twiggy-genie-nagoor06.onrender.com
+```
+
+For an external MCP client, request a fresh token from the same host. Keep the returned token private.
+
+```bash
+curl -fsS -X POST https://twiggy-genie-nagoor06.onrender.com/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"city":"Hyderabad","diet":"veg","allergens":["peanut"],"budget":500}'
+```
+
+### Try a conversation
 
 Tap **Talk to Genie** and wait for **Listening**. Try “show restaurants”, “second”, “something cheaper”, then “the first one”. Say “repeat that” to hear the review again or “no” to leave the cart without placing an order.
-
-The [browser build](index.html) uses the same conversation state machine, menu, SQLite cart and simulated checkout as the server. The first visit downloads Pyodide from jsDelivr. Each tab has its own temporary guest session. Reloading clears the entire session. Use sample details. There is no payment, real delivery, remote account or MCP endpoint on Pages.
-
-For a quick local preview, run `python -m http.server 8080 --bind 127.0.0.1` from the repository root and open [the demo](http://127.0.0.1:8080/). For the complete FastAPI service with account sign-in and MCP, [run the server](#run-locally).
 
 No sign-up is required. Use **Restaurants** to browse open restaurants in your chosen city, filter by cuisine or search by name. Filter for vegetarian food, ₹300 or less, 4+ stars or delivery in 30 minutes. Sort by rating, fastest available delivery or lowest starting price. Open a restaurant, search within its menu and choose a variant to compare price, ETA, spice and allergen labels before adding it. Use **Add +** and the quantity buttons to shop without leaving the menu. When you select a different restaurant, you can keep two carts or replace the active one. Open your cart and choose **Review order** to continue in Chat. Each menu shows dishes allowed by your saved diet, allergen exclusions and budget. The ETA on a restaurant card is for its quickest eligible dish. Restaurant and dish ratings come directly from the original JSON. These are simulated restaurants. Each branch has a cover design with its initials and branch number. The illustrations represent cuisines and are shared across branches.
 
@@ -32,17 +54,15 @@ The budget is a limit per order. A ₹286 basket has ₹714 of room under a ₹1
 
 Choose **Spicy & bold** and open **How Genie helped** to see a short summary of the menu and cart checks. Select **Not now** and open Orders to check that nothing was placed. Use synthetic details only. Reloading the browser demo starts a new session.
 
-### Publish the browser demo
+### Publish the frontend
 
-Use **Settings → Pages → Deploy from a branch** and publish the root of `gh-pages`. The static build contains `index.html`, `pages/`, the browser assets, the Python modules listed in `pages/worker.js` and the restaurant and dish JSON files. The worker handles eligible menus, conversation and orders in memory. It never calls a separate hosted API. A new release must update the deployment branch.
+Use **Settings → Pages → Deploy from a branch** and publish the root of `gh-pages`. Deploy the matching backend first. Publish `index.html`, `pages/`, the browser assets, Python modules listed in `pages/worker.js` and the catalogue JSON files. The default frontend uses the hosted API. Only `?demo=1` starts the browser worker. Forks must update the backend address in `pages/start.js` and `index.html` (including its content security policy), then set `TWIGGY_PAGES_ORIGIN` on their backend to the trusted HTTPS origin without a path.
+
+For a local sandbox, run `python -m http.server 8080 --bind 127.0.0.1` from the repository root and open [the sandbox](http://127.0.0.1:8080/?demo=1). For sign-in and MCP, [run the server](#run-locally).
 
 The standard Python suite also runs the Pages adapter directly. It tests all four shortcuts, biryani and snack searches for every city and diet. A search can legitimately return no eligible dishes. For example, Hyderabad has no open dessert restaurant in this dataset. “Show options” keeps the dessert price cap for alternatives. A new dish search restores the previous budget if the cart did not change during the search. General spending limits and dietary exclusions still apply.
 
-With Playwright and Chromium installed, run `python -m tests.pages_check`. This exercises the app under a repository subpath and checks that no server requests escape the demo. It loads the pinned runtime over HTTPS. For an offline test, set `PYODIDE_CACHE` to the directory containing the same Pyodide distribution and wheels.
-
-### Earlier server demo
-
-The [previous server snapshot](https://twiggy-genie-nagoor06.onrender.com/) is separate from the GitHub Pages demo and may run older dialogue code. It uses temporary storage. Its [API docs](https://twiggy-genie-nagoor06.onrender.com/docs) and `/mcp` endpoint require a running server. Use the local server below to test the latest MCP version.
+With Playwright and Chromium installed, run `python -m tests.pages_check`. This exercises the guest sandbox under a repository subpath and checks that no server requests escape the demo. It loads the pinned runtime over HTTPS. For an offline test, set `PYODIDE_CACHE` to the directory containing the same Pyodide distribution and wheels.
 
 ## Run locally
 
@@ -144,7 +164,7 @@ python -m unittest discover -v
 python evaluate.py
 ```
 
-Both commands start an isolated local HTTP server and temporary database. The integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
+Both commands start an isolated local HTTP server with temporary SQLite storage by default. To repeat the integration suite against PostgreSQL, set `TWIGGY_TEST_POSTGRES_URL` to a fresh disposable test database. Tests create users and orders. Never use a production URL for this setting. The integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
 
 The recorded run in [eval-results.json](eval-results.json) used the supplied 40 prompts, one fresh profile each. For each actual preview, the harness checks that no order exists before yes, then sends yes and verifies the committed order, amounts and empty cart. It independently checks the source labels, city, open flag, budget, profile and expected outcome. A clarification or refusal only passes when appropriate. The script exits nonzero on constraint violations.
 
@@ -152,9 +172,9 @@ The recorded run in [eval-results.json](eval-results.json) used the supplied 40 
 | --- | ---: |
 | Task success | 35/40 (87.5%) |
 | Observed constraint violations | 0 |
-| Mean MCP calls per intent | 3.55 |
-| Mean latency | 109.78 ms |
-| p95 latency | 198.1 ms |
+| Mean MCP calls per intent | 3.975 |
+| Mean latency | 139.41 ms |
+| p95 latency | 273.74 ms |
 | Model API spend | US$0 |
 
 Latency sums chat request times per intent, including any confirmation turns. It excludes token creation, independent audit reads, user think time and the UI's artificial word pacing. It includes HTTP, SDK initialization and tool execution. Direct tool calls used by the agent count toward the mean. The run forces local rules and uses no paid model. Infrastructure cost is excluded. Repeated intent templates and synthetic labels limit generalization. These numbers are separate from hidden judging.
@@ -178,7 +198,9 @@ docker build -t twiggy-genie .
 docker run --rm -p 8000:8000 -v twiggy-state:/state twiggy-genie
 ```
 
-For a remote deployment use one Python or Docker service behind HTTPS. Set PORT to the listening port, TWIGGY_HOSTS to the exact public hostname without scheme or path, TWIGGY_SECURE=1 and TWIGGY_DB to a persistent writable path. The image listens on the supplied PORT, uses UID 10001 and defaults to /state/twiggy.db. Attach a volume owned by that UID. Preserve Host and Authorization, allow GET and POST on /mcp, disable proxy buffering for SSE and set the health path to /health. Keep a single worker for the dialogue lock. Override TWIGGY_STEP_SECONDS or TWIGGY_PREVIEW_SECONDS for simulator timing. The default lifecycle step is 15 seconds and previews last 300 seconds. Export variables directly or pass a Docker env file. The app does not load .env automatically.
+For durable hosted storage, set `TWIGGY_DATABASE_URL` in the backend secret manager to a PostgreSQL connection string with TLS and access to a dedicated database. Never publish it on GitHub Pages. The service creates a `twiggy` schema on startup, uses a small connection pool and fails startup if the configured database cannot be reached. Account data from a previous temporary instance is not imported. When the variable is unset the app uses SQLite. On the free host, SQLite data is temporary and **My account** displays a warning.
+
+For a remote deployment use one Python or Docker service behind HTTPS. Set PORT to the listening port, TWIGGY_HOSTS to the exact public hostname without scheme or path, TWIGGY_SECURE=1 and, for SQLite only, TWIGGY_DB to a persistent writable path. The image listens on the supplied PORT, uses UID 10001 and defaults to /state/twiggy.db. For SQLite attach a volume owned by that UID. Preserve Host and Authorization, allow GET and POST on /mcp, disable proxy buffering for SSE and set the health path to /health. Keep a single worker for the dialogue lock. Override TWIGGY_STEP_SECONDS or TWIGGY_PREVIEW_SECONDS for simulator timing. The default lifecycle step is 15 seconds and previews last 300 seconds. Export variables directly or pass a Docker env file. The app does not load .env automatically.
 
 After deployment, verify the public URL with `python mcp_demo.py --base https://YOUR_HOST`. Apply edge rate limits for the public token, guest, login and chat routes. The evaluation token issuer intentionally creates temporary-use test identities. Account rows persist until database cleanup. Use a separate demo database and no real customer data.
 

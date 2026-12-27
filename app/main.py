@@ -4,7 +4,6 @@ import json
 import logging
 import os
 import re
-import sqlite3
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Annotated
@@ -16,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, field_validator
+from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import commerce as shop
@@ -25,6 +25,20 @@ from .catalog import ALLERGENS, CENTRES, Model, Profile, RuleError
 from .protocol import HOSTS, mcp_app, server
 
 STATIC = Path(__file__).parent / "static"
+# Enable exactly the project's browser origin on the official backend. Forks
+# need to explicitly configure their own frontend. No wildcard credentials.
+PAGES_ORIGIN = os.getenv("TWIGGY_PAGES_ORIGIN", "").rstrip("/")
+if os.getenv("RENDER_EXTERNAL_HOSTNAME") == "twiggy-genie-nagoor06.onrender.com":
+    PAGES_ORIGIN = "https://nagoor06.github.io"
+PAGES_COOKIE = "__Host-twiggy-pages"
+
+
+def from_pages(request):
+    return bool(PAGES_ORIGIN and request.url.path.startswith("/api/") and
+                request.headers.get("origin") == PAGES_ORIGIN)
+
+
+
 locks = WeakValueDictionary()
 logger = logging.getLogger("twiggy")
 for name in ("httpx", "mcp.server.lowlevel.server", "mcp.server.streamable_http", "mcp.client.streamable_http"):
@@ -34,8 +48,11 @@ for name in ("httpx", "mcp.server.lowlevel.server", "mcp.server.streamable_http"
 @asynccontextmanager
 async def lifespan(app):
     store.init()
-    async with server.session_manager.run():
-        yield
+    try:
+        async with server.session_manager.run():
+            yield
+    finally:
+        store.close()
 
 
 app = FastAPI(title="Twiggy Commerce", version="1.0.0", lifespan=lifespan)
@@ -45,7 +62,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=list({h.split(":")[0] fo
 @app.middleware("http")
 async def protect(request, call_next):
     origin = request.headers.get("origin")
-    if request.url.path != "/mcp" and request.method not in ("GET", "HEAD", "OPTIONS"):
+    if request.url.path != "/mcp" and request.method not in ("GET", "HEAD", "OPTIONS") and not from_pages(request):
         if origin and urlsplit(origin).netloc != request.headers.get("host"):
             return JSONResponse({"detail": "Invalid origin"}, 403)
         if request.headers.get("sec-fetch-site") == "cross-site":
@@ -60,6 +77,11 @@ async def protect(request, call_next):
     if request.url.path.startswith(("/api/", "/mcp")):
         response.headers["Cache-Control"] = "no-store"
     return response
+
+
+if PAGES_ORIGIN:
+    app.add_middleware(CORSMiddleware, allow_origins=[PAGES_ORIGIN], allow_credentials=True,
+                       allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type"], max_age=600)
 
 
 @app.exception_handler(RuleError)
@@ -79,7 +101,7 @@ def credential(request):
     if header:
         scheme, _, token = header.partition(" ")
         return token if scheme.lower() == "bearer" else ""
-    return request.cookies.get("twiggy", "")
+    return request.cookies.get(PAGES_COOKIE if from_pages(request) else "twiggy", "")
 
 
 def identity(request: Request) -> str:
@@ -106,9 +128,14 @@ class Signup(Credentials):
     profile: Profile = Field(default_factory=Profile)
 
 
-def session(response, token):
-    response.set_cookie("twiggy", token, httponly=True, secure=os.getenv("TWIGGY_SECURE") == "1",
-                        samesite="strict", max_age=86400, path="/")
+def session(request, response, token):
+    pages = from_pages(request)
+    response.set_cookie(PAGES_COOKIE if pages else "twiggy", token, httponly=True,
+                        secure=pages or os.getenv("TWIGGY_SECURE") == "1",
+                        samesite="none" if pages else "strict", max_age=86400 if token else 0, path="/")
+    if pages:
+        # Python 3.12's cookie serializer predates the Partitioned attribute.
+        response.headers["set-cookie"] += "; Partitioned"
     return {"ok": True}
 
 
@@ -123,32 +150,31 @@ class Guest(Model):
 
 
 @app.post("/api/auth/guest")
-def guest(response: Response, settings: Guest | None = None):
+def guest(request: Request, response: Response, settings: Guest | None = None):
     p = settings.profile if settings else None
-    return session(response, store.register(p or Profile(budget=500)))
+    return session(request, response, store.register(p or Profile(budget=500)))
 
 
 @app.post("/api/auth/signup")
-def signup(data: Signup, response: Response):
-    return session(response, store.register(data.profile, data.email, data.password))
+def signup(data: Signup, request: Request, response: Response):
+    return session(request, response, store.register(data.profile, data.email, data.password))
 
 
 @app.post("/api/auth/login")
-def login(data: Credentials, response: Response):
-    return session(response, store.login(data.email, data.password))
+def login(data: Credentials, request: Request, response: Response):
+    return session(request, response, store.login(data.email, data.password))
 
 
 @app.post("/api/auth/logout")
 def logout(request: Request, response: Response, uid: Identity):
     store.revoke(credential(request))
-    response.delete_cookie("twiggy")
-    return {"ok": True}
+    return session(request, response, "")
 
 
 @app.get("/api/profile")
 def get_profile(uid: Identity):
     with store.transaction() as c:
-        email = c.execute("SELECT email FROM users WHERE id=?", (uid,)).fetchone()[0]
+        email = c.execute("SELECT email FROM users WHERE id=?", (uid,)).fetchone()["email"]
         return {"profile": store.profile(c, uid), "email": email,
                 "cities": list(CENTRES), "known_allergens": sorted(ALLERGENS)}
 
@@ -159,7 +185,8 @@ def web_session(request: Request):
     uid = store.identify(credential(request))
     if not uid:
         return {"active": False}
-    return {"active": True, "account": get_profile(uid), "cart": shop.view(uid)}
+    return {"active": True, "account": get_profile(uid), "cart": shop.view(uid),
+            "temporary": bool(os.getenv("RENDER") and not store.DATABASE_URL)}
 
 
 @app.put("/api/profile")
@@ -324,7 +351,7 @@ def health():
     try:
         with store.transaction() as c:
             c.execute("SELECT 1 FROM users LIMIT 1").fetchone()
-    except sqlite3.Error:
+    except store.DB_ERRORS:
         return JSONResponse({"status": "unavailable"}, 503)
     return {"status": "ok"}
 

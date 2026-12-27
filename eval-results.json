@@ -10,9 +10,9 @@
       34
     ],
     "constraint_violations": 0,
-    "mean_tool_calls": 3.55,
-    "mean_latency_ms": 109.78,
-    "p95_latency_ms": 198.1,
+    "mean_tool_calls": 3.975,
+    "mean_latency_ms": 139.41,
+    "p95_latency_ms": 273.74,
     "model_cost_usd": 0,
     "mode": "Local rules, no model key, no artificial streaming delay"
   },
@@ -30,9 +30,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 205.67,
+      "latency_ms": 239.71,
       "model_cost_usd": 0
     },
     {
@@ -48,9 +49,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 181.19,
+      "latency_ms": 264.98,
       "model_cost_usd": 0
     },
     {
@@ -63,7 +65,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 35.95,
+      "latency_ms": 41.8,
       "model_cost_usd": 0
     },
     {
@@ -76,7 +78,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 36.34,
+      "latency_ms": 39.96,
       "model_cost_usd": 0
     },
     {
@@ -92,7 +94,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "latency_ms": 92.04,
+      "latency_ms": 153.74,
       "model_cost_usd": 0
     },
     {
@@ -106,7 +108,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 54.88,
+      "latency_ms": 89.34,
       "model_cost_usd": 0
     },
     {
@@ -122,9 +124,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 185.93,
+      "latency_ms": 229.86,
       "model_cost_usd": 0
     },
     {
@@ -140,9 +143,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 147.8,
+      "latency_ms": 217.12,
       "model_cost_usd": 0
     },
     {
@@ -158,9 +162,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 217.07,
+      "latency_ms": 205.56,
       "model_cost_usd": 0
     },
     {
@@ -174,7 +179,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 63.02,
+      "latency_ms": 60.07,
       "model_cost_usd": 0
     },
     {
@@ -187,7 +192,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 50.9,
+      "latency_ms": 49.39,
       "model_cost_usd": 0
     },
     {
@@ -200,7 +205,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 40.52,
+      "latency_ms": 50.41,
       "model_cost_usd": 0
     },
     {
@@ -216,9 +221,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 192.23,
+      "latency_ms": 211.96,
       "model_cost_usd": 0
     },
     {
@@ -234,9 +240,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 190.34,
+      "latency_ms": 300.75,
       "model_cost_usd": 0
     },
     {
@@ -252,7 +259,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "latency_ms": 166.22,
+      "latency_ms": 137.96,
       "model_cost_usd": 0
     },
     {
@@ -268,9 +275,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 186.8,
+      "latency_ms": 273.52,
       "model_cost_usd": 0
     },
     {
@@ -284,7 +292,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 57.42,
+      "latency_ms": 79.2,
       "model_cost_usd": 0
     },
     {
@@ -297,7 +305,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 39.07,
+      "latency_ms": 53.02,
       "model_cost_usd": 0
     },
     {
@@ -310,21 +318,21 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 38.13,
+      "latency_ms": 47.87,
       "model_cost_usd": 0
     },
     {
       "id": 20,
       "task_success": false,
       "decision": "unavailable",
-      "note": "No matching dish preview. No eligible dessert in Mumbai for up to ₹149. Should I show other foods under the same limit?",
-      "reply": "No eligible dessert in Mumbai for up to ₹149. Should I show other foods under the same limit?",
+      "note": "No matching dish preview. No dessert restaurants are open in the Mumbai demo menu. Show other foods up to ₹149?",
+      "reply": "No dessert restaurants are open in the Mumbai demo menu. Show other foods up to ₹149?",
       "violations": [],
       "calls": [
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 51.96,
+      "latency_ms": 59.46,
       "model_cost_usd": 0
     },
     {
@@ -340,9 +348,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 197.7,
+      "latency_ms": 228.8,
       "model_cost_usd": 0
     },
     {
@@ -358,9 +367,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 163.35,
+      "latency_ms": 209.06,
       "model_cost_usd": 0
     },
     {
@@ -376,9 +386,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 179.86,
+      "latency_ms": 204.47,
       "model_cost_usd": 0
     },
     {
@@ -392,7 +403,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 62.42,
+      "latency_ms": 56.79,
       "model_cost_usd": 0
     },
     {
@@ -405,7 +416,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 40.78,
+      "latency_ms": 37.82,
       "model_cost_usd": 0
     },
     {
@@ -418,7 +429,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 51.75,
+      "latency_ms": 47.25,
       "model_cost_usd": 0
     },
     {
@@ -434,9 +445,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 163.59,
+      "latency_ms": 228.4,
       "model_cost_usd": 0
     },
     {
@@ -452,9 +464,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 175.91,
+      "latency_ms": 269.56,
       "model_cost_usd": 0
     },
     {
@@ -470,7 +483,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "latency_ms": 126.01,
+      "latency_ms": 112.21,
       "model_cost_usd": 0
     },
     {
@@ -486,9 +499,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 163.86,
+      "latency_ms": 192.08,
       "model_cost_usd": 0
     },
     {
@@ -502,7 +516,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 51.14,
+      "latency_ms": 54.4,
       "model_cost_usd": 0
     },
     {
@@ -515,7 +529,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 42.12,
+      "latency_ms": 41.03,
       "model_cost_usd": 0
     },
     {
@@ -528,21 +542,21 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 36.53,
+      "latency_ms": 49.82,
       "model_cost_usd": 0
     },
     {
       "id": 34,
       "task_success": false,
       "decision": "unavailable",
-      "note": "No matching dish preview. No eligible dessert in Hyderabad for up to ₹149. Should I show other foods under the same limit?",
-      "reply": "No eligible dessert in Hyderabad for up to ₹149. Should I show other foods under the same limit?",
+      "note": "No matching dish preview. No dessert restaurants are open in the Hyderabad demo menu. Show other foods up to ₹149?",
+      "reply": "No dessert restaurants are open in the Hyderabad demo menu. Show other foods up to ₹149?",
       "violations": [],
       "calls": [
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 51.64,
+      "latency_ms": 55.72,
       "model_cost_usd": 0
     },
     {
@@ -558,9 +572,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 171.82,
+      "latency_ms": 245.36,
       "model_cost_usd": 0
     },
     {
@@ -576,9 +591,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 154.79,
+      "latency_ms": 266.38,
       "model_cost_usd": 0
     },
     {
@@ -594,9 +610,10 @@
         "get_menu",
         "add_to_cart",
         "preview_order",
+        "view_cart",
         "place_order"
       ],
-      "latency_ms": 181.03,
+      "latency_ms": 277.88,
       "model_cost_usd": 0
     },
     {
@@ -610,7 +627,7 @@
         "view_cart",
         "search_restaurants"
       ],
-      "latency_ms": 55.25,
+      "latency_ms": 83.36,
       "model_cost_usd": 0
     },
     {
@@ -623,7 +640,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 44.29,
+      "latency_ms": 55.42,
       "model_cost_usd": 0
     },
     {
@@ -636,7 +653,7 @@
       "calls": [
         "view_cart"
       ],
-      "latency_ms": 43.74,
+      "latency_ms": 54.71,
       "model_cost_usd": 0
     }
   ]

@@ -1,7 +1,9 @@
 import asyncio
 import json
+import tempfile
 import time
 import unittest
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
@@ -10,6 +12,61 @@ from mcp.client.streamable_http import streamable_http_client
 
 from app import catalog
 from .runtime import chat, running, token
+
+
+class HostedAccountsTest(unittest.TestCase):
+    def setUp(self):
+        self.creds = {"email": f"{uuid.uuid4().hex}@example.org", "password": "example passphrase"}
+
+    def test_pages_cookie_and_cross_origin_isolation(self):
+        origin = "https://nagoor06.github.io"
+        site = {"Origin": origin, "Sec-Fetch-Site": "cross-site"}
+        other = {"Origin": origin + ".example.org", "Sec-Fetch-Site": "cross-site"}
+        with running(TWIGGY_PAGES_ORIGIN=origin) as c:
+            options = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"}
+            route = "/api/auth/signup"
+            self.assertEqual(c.options(route, headers={**other, **options}).status_code, 400)
+            allowed = c.options(route, headers={**site, **options})
+            self.assertEqual(allowed.headers["access-control-allow-origin"], origin)
+            self.assertEqual(allowed.headers["access-control-allow-credentials"], "true")
+            signup = c.post(route, headers=site, json=self.creds)
+            self.assertEqual(signup.json(), {"ok": True})
+            cookie = signup.headers["set-cookie"]
+            for flag in ("__Host-twiggy-pages=", "HttpOnly", "Secure", "SameSite=none", "Partitioned", "Path=/"):
+                self.assertIn(flag, cookie)
+            # The HTTP test server cannot receive Secure cookies automatically.
+            auth = {"Cookie": cookie.split(";", 1)[0]}
+            self.assertFalse(c.get("/api/session", headers=auth).json()["active"])
+            self.assertFalse(c.get("/api/session", headers={**other, **auth}).json()["active"])
+            self.assertEqual(c.post("/api/auth/logout", headers={**other, **auth}).status_code, 403)
+            headers = {**site, **auth}
+            session = c.get("/api/session", headers=headers).json()
+            self.assertEqual(session["account"]["email"], self.creds["email"])
+            reply, calls = chat(c, headers, "order a dosa")
+            self.assertEqual(calls, [])  # Internal tool names stay private on the web.
+            self.assertIn("dosa", reply["text"].lower())
+            self.assertEqual(c.post("/api/auth/logout", headers=headers).status_code, 200)
+            self.assertFalse(c.get("/api/session", headers=headers).json()["active"])
+
+    def test_restart_preserves_profile_orders_and_cart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = directory + "/restart.db"
+            with running(TWIGGY_DB=db) as c:
+                profile = {"city": "Bengaluru", "budget": 900, "diet": "veg", "address": "Sample address"}
+                c.post("/api/auth/signup", json={**self.creds, "profile": profile}).raise_for_status()
+                c.post("/api/cart", json={"dish_id": "D0001", "quantity": 1}).raise_for_status()
+                preview = c.post("/api/orders/preview").raise_for_status().json()
+                receipt = c.post("/api/orders", json={"confirmation_id": preview["confirmation_id"]})
+                order_id = receipt.raise_for_status().json()["order_id"]
+                c.post("/api/cart", json={"dish_id": "D0001", "quantity": 2}).raise_for_status()
+                c.post("/api/auth/logout").raise_for_status()
+            with running(TWIGGY_DB=db) as c:
+                self.assertFalse(c.get("/api/session").json()["active"])
+                c.post("/api/auth/login", json=self.creds).raise_for_status()
+                session = c.get("/api/session").json()
+                self.assertEqual(session["account"]["profile"]["address"], profile["address"])
+                self.assertEqual(session["cart"]["total"], 686)
+                self.assertEqual(c.get("/api/orders").json()[0]["order_id"], order_id)
 
 
 class TwiggyTest(unittest.TestCase):

@@ -3,8 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://twiggy-genie-nagoor06.onrender.com; form-action 'none'; object-src 'none'; base-uri 'none'">
   <meta name="theme-color" content="#f9f8fd">
-  <title>Twiggy Genie · GitHub demo</title>
+  <title>Twiggy Genie · Food ordering</title>
   <link rel="icon" href="app/static/genie.svg">
   <link rel="stylesheet" href="app/static/style.css?v=10">
   <link rel="stylesheet" href="app/static/market.css?v=12">
@@ -17,16 +19,16 @@
     #opening progress {margin:auto;accent-color:var(--red)}
     #opening a {color:var(--dark);text-decoration:underline}
   </style>
-  <script defer src="pages/start.js?v=5"></script>
+  <script defer src="pages/start.js?v=6"></script>
 </head>
 <body>
   <section id="opening">
     <img src="app/static/genie.svg" alt="">
-    <small>TWIGGY · GITHUB DEMO</small>
+    <small>TWIGGY GENIE</small>
     <h1>Getting the menu ready</h1>
     <progress aria-label="Loading Genie"></progress>
-    <p role="status">Genie runs in your browser. The first visit downloads the ordering engine. Orders are simulated and disappear when you reload.</p>
-    <a href="./" hidden>Reload the demo</a>
+    <p role="status">Connecting to the ordering service. Orders are simulated.</p>
+    <a href="https://twiggy-genie-nagoor06.onrender.com/" hidden>Open full app</a>
     <noscript>Enable JavaScript to use the ordering demo.</noscript>
   </section>
 </body>

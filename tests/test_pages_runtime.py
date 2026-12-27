@@ -14,6 +14,7 @@ from app.catalog import CENTRES, DIETS, DISHES, RESTAURANTS, SNACKS
 class PagesRuntimeTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(store, "DATABASE_URL", ""))
         self.enterContext(patch.object(store, "DB", str(Path(directory) / "demo.db")))
         self.enterContext(patch.dict(os.environ, GENIE_API_KEY=""))
         self.fresh()

@@ -21,6 +21,8 @@ def running(**overrides):
             port = sock.getsockname()[1]
         env = {**os.environ, "TWIGGY_DB": str(Path(directory) / "test.db"),
                "TWIGGY_SECURE": "0", "GENIE_API_KEY": "", "TWIGGY_FAST_STREAM": "1", **overrides}
+        # Never run test accounts or orders against a configured production database.
+        env["TWIGGY_DATABASE_URL"] = os.getenv("TWIGGY_TEST_POSTGRES_URL", "")
         proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port),
                                  "--log-level", "error"], cwd=root, env=env, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.PIPE, text=True)
