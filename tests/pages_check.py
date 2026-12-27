@@ -162,6 +162,67 @@ def run():
         assert not unexpected, unexpected
         assert not errors, errors
         print("Voice consent, duplicate protection, tracking, reload and static routing passed.")
+
+        page.locator("#mic").click()
+        prompt = "Surprise me with a meal for this time of day"
+        say(prompt)
+        first = page.evaluate("api('cart')")
+        picks = [first["items"][0]["name"].split(" (")[0]]
+        for _ in range(2):
+            say(prompt)
+            last = page.locator(".reply").last
+            expect(last.get_by_role("button", name="Another pick")).to_be_visible()
+            name = last.locator(".option > span").last.evaluate("el=>el.firstChild.textContent")
+            picks.append(name.split(" (")[0])
+            assert page.evaluate("api('cart')") == first
+        assert len(set(picks)) == 3, picks
+        print("Three distinct surprise picks, one unchanged cart:", picks, flush=True)
+        expect(state).to_have_text("Listening")
+        count = page.locator(".bubble").count()
+        page.evaluate("say('S')")
+        page.wait_for_function("listening !== null")
+        expect(page.locator(".bubble")).to_have_count(count)
+        say("Clear the cut")
+        assert page.evaluate("api('cart')") == first
+        say("Clear the cart")
+        assert not page.evaluate("api('cart').then(c=>c.items)")
+        say("Quantity")
+        say("Make it three")
+        expect(page.locator(".reply").last).to_contain_text("3 portions")
+        say("Change City to bank Hyderabad")
+        expect(page.locator("#mobile-city")).to_have_text("Bengaluru")
+        say("Hyderabad and make non-vegetarian")
+        expect(page.locator("#mobile-city")).to_have_text("Hyderabad")
+        expect(page.locator("#mobile-diet")).to_have_text("Non-vegetarian")
+        say("Set my diet to non-vegetarian")
+        say("You are delete the card and make it")
+        say("Delete the card")
+        say("Clear card")
+        expect(page.locator(".reply").last).to_contain_text("already empty")
+        say("1 biryani")
+        say("Delete the card")
+        assert page.evaluate("api('cart').then(c=>c.items.length)") == 1
+        say("Clear card")
+        say("Clear card")
+        expect(page.locator(".reply").last).to_contain_text("already empty")
+        assert not page.evaluate("api('cart').then(c=>c.items)")
+        page.locator("#stop-voice").click()
+        assert not errors and not unexpected, (errors, unexpected)
+        print("Voice replay, cart clarification, quantities and combined preferences passed.")
+        shortcut("Surprise me")
+        held = page.evaluate("api('cart')")
+        page.locator(".reply").last.get_by_role("button", name="Another pick").click()
+        settle()
+        assert page.evaluate("api('cart')") == held
+        type_turn("Change city to Bengaluru and make vegetarian")
+        page.locator(".reply").last.get_by_role("button", name="Clear and switch").click()
+        settle()
+        expect(page.locator("#mobile-city")).to_have_text("Bengaluru")
+        expect(page.locator("#mobile-diet")).to_have_text("Vegetarian")
+        assert not page.evaluate("api('cart').then(c=>c.items)")
+        assert not page.evaluate("api('orders')")
+        assert not errors and not unexpected, (errors, unexpected)
+        print("Another pick and confirmed city switch buttons passed.")
         browser.close()
 
 

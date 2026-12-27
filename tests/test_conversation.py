@@ -20,6 +20,24 @@ class RoutingTest(unittest.TestCase):
                         self.assertNotEqual(c.resolve(phrase, True).action, Action.APPROVE)
         self.assertNotEqual(Conversation({"pending": "legacy"}).resolve("yes", True).action, Action.APPROVE)
 
+    def test_confirmation_is_tied_to_question_revision_and_expiry(self):
+        c = Conversation({})
+        c.bind(11)
+        for phase, phrase in ((Phase.CLEAR_CONFIRM, "yes"), (Phase.MOVE, "clear and switch"),
+                              (Phase.CITY, "yes")):
+            c.enter(phase, until=0, patch={"city": "Hyderabad"})
+            self.assertEqual(c.resolve(phrase, True).action, Action.EXPIRED)
+        c.enter(Phase.CLEAR_CONFIRM, until=float("inf"))
+        self.assertEqual(c.resolve("clear card", False).action, Action.ASK_CLEAR)
+        self.assertEqual(c.resolve("clear card", True).action, Action.CLEAR)
+        self.assertEqual(c.resolve("no", True).action, Action.KEEP)
+        c.bind(12)
+        self.assertNotEqual(c.resolve("yes", True).action, Action.CLEAR)
+        self.assertNotEqual(c.resolve("clear card", True).action, Action.CLEAR)
+        c.enter(Phase.MOVE, until=float("inf"), patch={"city": "Hyderabad"})
+        c.bind(13)
+        self.assertNotEqual(c.resolve("clear and switch", True).action, Action.MOVE)
+
     def test_number_resolves_against_only_the_active_question(self):
         c = Conversation({})
         for phase, expected in [(Phase.RESTAURANTS, Action.PICK_SHOP), (Phase.DISHES, Action.PICK_DISH),
@@ -116,6 +134,19 @@ class ConversationTest(unittest.TestCase):
         preview = self.turn("Surprise me with a meal for this time of day", "review")
         repeated = self.turn("Surprise me with a meal for this time of day", "dishes")
         self.assertEqual(preview["cart"]["items"], repeated["basket"]["items"])
+        self.assertFalse(self.orders())
+
+    def test_quantity_before_a_dish_and_correction_over_mcp(self):
+        self.turn("quantity", "portions")
+        self.turn("make it three", "portions")
+        cart = self.turn("masala dosa", "review")["cart"]
+        self.assertEqual(cart["items"][0]["quantity"], 3)
+        self.turn("clear the cut", "clear_confirm")
+        self.turn("no", "ready")
+        self.assertEqual(self.turn("review cart", "review")["cart"], cart)
+        self.turn("delete the card", "clear_confirm")
+        self.assertFalse(self.turn("yes", "ready")["cart"]["items"])
+        self.turn("yes", "ready")
         self.assertFalse(self.orders())
 
     def test_repeating_either_review_is_read_only_and_preserves_the_stage(self):

@@ -226,3 +226,21 @@ test("missing recognition start event recovers, and stop invalidates all pending
   stale(finalResult("confirm order"));assert.deepEqual(v.sent,[]);
   v.mic();v.tick(15000);assert.equal(v.starts(),2);assert.equal(v.listening(),null);
 });
+
+test("stray letters, playback and unclear replies cannot confirm a cart change",()=>{
+  const v=setup();v.mic();v.say("enable interruptions");
+  v.say("S");v.tick(300);
+  assert.deepEqual(v.sent,[]);
+  v.say("Delete the card");
+  v.reply({kind:"clarify",text:"Should I clear your food cart? Say yes or no.",conversation:{state:"clear_confirm"}});
+  assert.equal(v.listening(),null);
+  const spoken=v.reading().text;
+  assert.doesNotMatch(spoken,/\byes\b/i);
+  v.finish();
+  v.say(spoken);v.tick(300);
+  v.say("yes",true,.3);v.tick(300);
+  v.say("Clear card",true,.2);v.tick(300);
+  assert.deepEqual(v.sent,["Delete the card"]);
+  v.say("Clear card");
+  assert.deepEqual(v.sent,["Delete the card","Clear card"]);
+});

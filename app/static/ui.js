@@ -490,6 +490,7 @@ function finish(answer, data) {
   } else if(["refuse","unavailable","clarify","cart","over_budget"].includes(data.kind)){
     offer("Show options","Show me options");actions.append(button("Restaurants",discover.openList));
   }
+  if(data.surprise)offer("Another pick");
   if(data.options){
     const grid=node("div",undefined,"picks");
     for(const [i,dish] of data.options.entries()){

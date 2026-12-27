@@ -16,6 +16,14 @@ No sign-up is required. Use **Restaurants** to browse open restaurants in your c
 
 Try **Talk to Genie** or type “Update my preferences to non-vegetarian” and then “Show me the options”. The first updates your diet without adding food. The second shows numbered choices across restaurants. Try “More options”, “Cheapest first”, “the second one” or “Show me available restaurants”. After a restaurant list, “open the second restaurant” shows dishes. Say “keep cart” to decline a switch. “Replace cart” changes the basket only. A fresh checkout confirmation is still necessary.
 
+### Follow-ups in chat and voice
+
+Try **Surprise me** three times or tap **Another pick**. Genie remembers dish names across restaurants and portion sizes in this conversation. The first pick can start a cart. Further picks leave the cart unchanged until you select one. Genie rotates through eligible choices and tells you when it has no different pick to offer.
+
+“Clear the cart” empties the active food cart. If speech recognition returns “Clear the cut” or “Delete the card”, Genie checks what you meant. Reply “yes” or “no”. After that question, a second spoken “Clear card” also confirms the active cart for up to 45 seconds. A new cart revision cancels that confirmation. With an empty cart, try “Quantity”, “Make it three”, then a dish name.
+
+“Hyderabad and make non-vegetarian” updates the city and diet together. Genie checks a city it heard unclearly. If switching would discard food, choose **Clear and switch** within a minute to empty both carts and change preferences, or **Keep cart** to cancel.
+
 ### Compare two restaurant carts
 
 Use Hyderabad, non-vegetarian and ₹1,000. Say “Add chicken biryani”, “I want it from Biryani Hub”, “number three” and “keep both carts”. Open the cart to edit quantities at either restaurant. “Compare carts” gives both prices and ETAs. “Switch carts” changes which one is active and shows a new preview. Confirm only the order you want. The other cart stays saved until you switch back, remove the items or reset preferences.
@@ -65,7 +73,7 @@ Try these prompts in separate carts.
 
 Typed messages and final voice transcripts go through one [conversation state machine](app/conversation.py). Try “show restaurants”, “second”, “only under 450”, “the first one”, “change quantity” and “two”. The number first selects a restaurant, then selects a dish, then sets a quantity. “That one” needs a single visible choice. “More restaurants” advances the current results. At the end of the list Genie keeps the last choices available.
 
-Genie uses the open question, visible results and cart revision to interpret follow-ups. It can ask for clarification. Local interpretation is deterministic, with optional model hints for search only.
+Genie uses the open question, visible results and cart revision to interpret follow-ups. It can ask for clarification. Local intent recognition uses the conversation state, with optional model hints for search only. Surprise picks vary among highly ranked dishes.
 
 Both typed and spoken input accept incomplete dish names and restaurant branches. Try “Show me breakfast”, “other restaurants”, “Chaat Hub one” and “idly”. Menu search uses the seed vocabulary, partial word matches and common phonetic variants. Multiple or uncertain matches produce numbered options. If Genie misses the next phrase, try the number or a word from the dish. It keeps the last list during clarification.
 

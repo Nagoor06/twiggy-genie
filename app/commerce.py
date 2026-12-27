@@ -379,12 +379,19 @@ def track(uid, order_id=None, cancel=False) -> Order:
         return order
 
 
-def change_preference(uid, current, changes):
-    """Keep a valid cart during a conversational edit, otherwise roll back both."""
+def change_preference(uid, current, changes, *, clear_revision=None):
+    """Keep valid carts. A confirmed move may clear only the reviewed revision."""
     with store.transaction(True) as c:
         if store.profile(c, uid) != current:
             raise RuleError("Your settings changed. Check your preferences and try again.")
-        if "city" in changes and changes["city"] != current.city:
+        moving = "city" in changes and changes["city"] != current.city
+        if clear_revision is not None:
+            revision = c.execute("SELECT revision FROM users WHERE id=?", (uid,)).fetchone()[0]
+            if not moving or revision != clear_revision:
+                raise RuleError("Your cart changed. Review it before switching cities.")
+            c.execute("DELETE FROM cart WHERE uid=?", (uid,))
+            c.execute("DELETE FROM saved_cart WHERE uid=?", (uid,))
+        if moving:
             changes = dict(changes, address="City centre", lat=None, lng=None)
         new = type(current).model_validate({**current.model_dump(), **changes})
         if current != new:
