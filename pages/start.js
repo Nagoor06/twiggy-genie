@@ -1,23 +1,24 @@
 "use strict";
 (async function bootDemo(){
   const version=new URL(document.currentScript.src).search;
-  const worker=new Worker("pages/worker.js"+version);
+  const sandbox=new URLSearchParams(location.search).get("demo")==="1";
+  const worker=sandbox?new Worker("pages/worker.js"+version):null;
   const pending=new Map();
   let sequence=0;
   let failed=false;
   function fail(){
     failed=true;
-    worker.terminate();
+    worker?.terminate();
     for(const {reject} of pending.values())reject(new Error("Reload the demo to start over."));
     pending.clear();
     const opening=document.querySelector("#opening");
     if(!opening)return;
     opening.querySelector("h1").textContent="Genie couldn’t load";
-    opening.querySelector("p").textContent="Check your connection and allow downloads from cdn.jsdelivr.net.";
+    opening.querySelector("p").textContent="Check your connection or open the full app directly.";
     opening.querySelector("progress").hidden=true;
     opening.querySelector("a").hidden=false;
   }
-  const ready=new Promise((resolve,reject)=>{
+  const ready=!sandbox?Promise.resolve():new Promise((resolve,reject)=>{
     const timeout=setTimeout(()=>reject(Error("Startup timed out")),120000);
     worker.onerror=()=>{clearTimeout(timeout);fail();reject(Error("Worker could not start"));};
     worker.onmessage=({data:reply})=>{
@@ -84,11 +85,19 @@
   }
   try {
     const [page]=await Promise.all([template(),ready]);
-    window.twiggyDemo={request,watch};
-    const account=page.querySelector("#account");
-    account.title="Guest demo";
-    account.setAttribute("aria-label",account.title);
-    page.querySelector(".under span").lastChild.textContent="Simulated orders";
+    if(sandbox){
+      window.twiggyDemo={request,watch};
+      const account=page.querySelector("#account");
+      account.title="Guest sandbox";
+      account.setAttribute("aria-label",account.title);
+      page.querySelector(".under span").lastChild.textContent="Guest sandbox";
+      const link=document.createElement("a");
+      link.href="./";
+      link.textContent="Open full app";
+      page.querySelector("#login").append(link);
+    }else{
+      window.twiggyServer="https://twiggy-genie-nagoor06.onrender.com";
+    }
     document.body.prepend(...Array.from(page.body.childNodes));
     for(const source of page.querySelectorAll("script[src]")){
       await new Promise((resolve,reject)=>{
@@ -106,5 +115,5 @@
   }
 })().catch(error=>{
   console.error(error);
-  document.querySelector("#opening p").textContent="Use a browser with Web Workers and WebAssembly enabled.";
+  document.querySelector("#opening p").textContent="Check your connection or open the full app directly.";
 });

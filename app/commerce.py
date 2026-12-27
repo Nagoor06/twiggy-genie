@@ -208,7 +208,7 @@ def search(uid, f: Filters) -> Results:
 
 def snapshot(c, uid, guard: Edit | None = None, *, saved=False) -> Cart:
     p = store.profile(c, uid)
-    revision = c.execute("SELECT revision FROM users WHERE id=?", (uid,)).fetchone()[0]
+    revision = c.execute("SELECT revision FROM users WHERE id=?", (uid,)).fetchone()["revision"]
     lines, restaurant = [], None
     sql = ("SELECT * FROM saved_cart WHERE uid=? ORDER BY rowid" if saved else
            "SELECT * FROM cart WHERE uid=? ORDER BY rowid")
@@ -253,17 +253,18 @@ def view(uid) -> Baskets:
 
 def exchange(c, uid):
     # Both halves run under the caller's writer lock. Validate before committing.
-    active = c.execute("SELECT * FROM cart WHERE uid=? ORDER BY rowid", (uid,)).fetchall()
+    active = c.execute("SELECT uid,dish,quantity FROM cart WHERE uid=? ORDER BY rowid", (uid,)).fetchall()
     c.execute("DELETE FROM cart WHERE uid=?", (uid,))
-    c.execute("INSERT INTO cart SELECT * FROM saved_cart WHERE uid=? ORDER BY rowid", (uid,))
+    c.execute("INSERT INTO cart(uid,dish,quantity) SELECT uid,dish,quantity FROM saved_cart WHERE uid=? ORDER BY rowid", (uid,))
     c.execute("DELETE FROM saved_cart WHERE uid=?", (uid,))
-    c.executemany("INSERT INTO saved_cart VALUES(?,?,?)", active)
+    c.executemany("INSERT INTO saved_cart(uid,dish,quantity) VALUES(?,?,?)",
+                  [(r["uid"], r["dish"], r["quantity"]) for r in active])
 
 
 def edit(uid, op: Edit) -> Baskets:
-    with store.transaction(True) as c:
+    with store.transaction(True, uid) as c:
         if op.expected_revision is not None:
-            rev = c.execute("SELECT revision FROM users WHERE id=?", (uid,)).fetchone()[0]
+            rev = c.execute("SELECT revision FROM users WHERE id=?", (uid,)).fetchone()["revision"]
             if rev != op.expected_revision:
                 raise RuleError("Your cart changed. Please review it first.")
         did = op.dish_id.upper()
@@ -300,10 +301,10 @@ def edit(uid, op: Edit) -> Baskets:
                 c.execute("DELETE FROM cart WHERE uid=? AND dish=?", (uid, did))
             else:
                 old = c.execute("SELECT quantity FROM cart WHERE uid=? AND dish=?", (uid, did)).fetchone()
-                qty = op.quantity + (old[0] if old and op.mode != "set" else 0)
+                qty = op.quantity + (old["quantity"] if old and op.mode != "set" else 0)
                 if qty > 99:
                     raise RuleError("Maximum 99 portions per dish.")
-                c.execute("""INSERT INTO cart VALUES(?,?,?) ON CONFLICT(uid,dish)
+                c.execute("""INSERT INTO cart(uid,dish,quantity) VALUES(?,?,?) ON CONFLICT(uid,dish)
                              DO UPDATE SET quantity=excluded.quantity""", (uid, did, qty))
         store.invalidate(c, uid)
         # Exceptions roll back every change, including the removal half of a swap.
@@ -311,21 +312,23 @@ def edit(uid, op: Edit) -> Baskets:
 
 
 def preview(uid, expected_revision=None) -> Preview:
-    with store.transaction(True) as c:
+    with store.transaction(True, uid) as c:
         cart = snapshot(c, uid)
         if not cart.items:
             raise RuleError("Your cart is empty.")
         if expected_revision is not None and expected_revision != cart.revision:
             raise RuleError("Cart changed. Request a fresh preview.")
         token, expires = secrets.token_urlsafe(32), time.time() + TTL
-        c.execute("INSERT OR REPLACE INTO previews VALUES(?,?,?,?,?,?)",
+        c.execute("""INSERT INTO previews VALUES(?,?,?,?,?,?)
+                     ON CONFLICT(uid) DO UPDATE SET digest=excluded.digest,revision=excluded.revision,
+                     expires=excluded.expires,stage=excluded.stage,total=excluded.total""",
                   (uid, store.digest(token), cart.revision, expires, 1, cart.total))
         return Preview(**cart.model_dump(), confirmation_id=token, expires_at=expires,
                        requires_second_confirmation=cart.total > HIGH_VALUE)
 
 
 def place(uid, req: Checkout) -> Receipt:
-    with store.transaction(True) as c:
+    with store.transaction(True, uid) as c:
         row = c.execute("SELECT * FROM previews WHERE uid=?", (uid,)).fetchone()
         cart = snapshot(c, uid)
         if (not row or not hmac.compare_digest(row["digest"], store.digest(req.confirmation_id))
@@ -365,7 +368,7 @@ def history(uid) -> list[Order]:
 
 
 def track(uid, order_id=None, cancel=False) -> Order:
-    with store.transaction(cancel) as c:
+    with store.transaction(cancel, uid) as c:
         if order_id:
             row = c.execute("SELECT * FROM orders WHERE uid=? AND id=?", (uid, order_id.upper())).fetchone()
         else:
@@ -381,12 +384,12 @@ def track(uid, order_id=None, cancel=False) -> Order:
 
 def change_preference(uid, current, changes, *, clear_revision=None):
     """Keep valid carts. A confirmed move may clear only the reviewed revision."""
-    with store.transaction(True) as c:
+    with store.transaction(True, uid) as c:
         if store.profile(c, uid) != current:
             raise RuleError("Your settings changed. Check your preferences and try again.")
         moving = "city" in changes and changes["city"] != current.city
         if clear_revision is not None:
-            revision = c.execute("SELECT revision FROM users WHERE id=?", (uid,)).fetchone()[0]
+            revision = c.execute("SELECT revision FROM users WHERE id=?", (uid,)).fetchone()["revision"]
             if not moving or revision != clear_revision:
                 raise RuleError("Your cart changed. Review it before switching cities.")
             c.execute("DELETE FROM cart WHERE uid=?", (uid,))

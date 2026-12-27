@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="/static/market.css?v=12">
   <script defer src="/static/voice.js?v=13"></script>
   <script defer src="/static/explore.js?v=11"></script>
-  <script defer src="/static/ui.js?v=14"></script>
+  <script defer src="/static/ui.js?v=15"></script>
 </head>
 <body>
 <header>
@@ -116,7 +116,7 @@
         <button id="send" aria-label="Send message"><i data-icon="up"></i></button>
       </form>
       <div class="under">
-        <span><i data-icon="shield"></i>You confirm every order</span>
+        <span><i data-icon="shield"></i>Simulated orders · You confirm each order</span>
         <button id="audio" class="plain" title="Toggle spoken replies"><i data-icon="sound"></i><span>Read aloud off</span></button>
       </div>
     </div>
@@ -179,7 +179,8 @@
   <h2>My account</h2>
   <p id="identity"></p>
   <button id="login-prefs" class="secondary" data-edit>Delivery &amp; preferences</button>
-  <form id="auth">
+  <form id="auth" method="post">
+    <p class="caption">For this demo, use a sample email and a unique test password.</p>
     <label>Email<input type="email" required name="email" autocomplete="email"></label>
     <label>Password<input type="password" required minlength="10" name="password" placeholder="At least 10 characters" autocomplete="current-password"></label>
     <button class="primary" value="login">Sign in</button>

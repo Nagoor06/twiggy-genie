@@ -1,8 +1,12 @@
 "use strict";
-// The static GitHub demo supplies a private, in-tab transport before loading this UI.
+// The hosted app and GitHub Pages use the same authenticated API. Only the
+// explicitly selected sandbox uses the in-tab worker.
 const demo = window.twiggyDemo;
-const request = demo ? demo.request : window.fetch.bind(window);
-const assetRoot = demo ? "app/static/" : "/static/";
+const server = window.twiggyServer || "";
+const request = demo ? demo.request : (path, options)=>window.fetch(server+path,{
+  ...options, credentials:server?"include":"same-origin"
+});
+const assetRoot = demo || server ? "app/static/" : "/static/";
 const $ = selector => document.querySelector(selector);
 const paths = {
   home:"M3 11 12 3l9 8v10h-6v-7H9v7H3Z",
@@ -88,7 +92,7 @@ function notify(err) {
   clearTimeout(timer);
   timer=setTimeout(()=>toast.hidden=true,5000);
 }
-let connecting, needsLogin=false;
+let connecting, needsLogin=false, temporary=false;
 const pauseMs=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function connectionNote(message, label, fn) {
   const note=$("#network-note");
@@ -112,7 +116,7 @@ async function requestJSON(path, body, method) {
     const timer=setTimeout(()=>ctl.abort(),i===0&&verb==="GET"?15000:30000);
     try{
       const response=await request("/api/"+path,{
-        method:verb, signal:ctl.signal, cache:"no-store", credentials:"same-origin",
+        method:verb, signal:ctl.signal, cache:"no-store",
         headers:body===undefined?{}:{"Content-Type":"application/json"},
         body:body===undefined?undefined:JSON.stringify(body)
       });
@@ -148,9 +152,17 @@ function connect(){
     if(fresh){
       await requestJSON("auth/guest", data?.profile?{profile:data.profile}:{});
       current=await requestJSON("session");
-      if(!current.active)throw new Error("Allow cookies for Twiggy and open the demo in your browser.");
+      if(!current.active){
+        if(server){
+          // Some browsers reject even partitioned third-party cookies.
+          // Switch to first-party cookies before taking credentials or edits.
+          location.replace(server+"/"+location.hash);
+        }
+        throw new Error("Allow cookies for Twiggy to save your session.");
+      }
     }
     needsLogin=false;
+    temporary=Boolean(current.temporary);
     data=current.account;
     renderCart(current.cart);
     profile();
@@ -166,6 +178,7 @@ function connect(){
   })().catch(err=>{
     $("#connected").textContent="Disconnected";
     connectionNote(err.message,needsLogin?"Sign in":"Retry",needsLogin?signInAgain:boot);
+    if(server && !needsLogin)$("#network-note").append(button("Open full app",()=>location.assign(server+"/"),"plain"));
     throw err;
   }).finally(()=>{clearTimeout(delayed);connecting=null;});
   return connecting;
@@ -357,21 +370,38 @@ $("#account").onclick=()=>{
   $("#login-prefs").hidden=false;
   if(!data)return notify("Still connecting. Try again shortly.");
   if(demo){
+    $("#login h2").textContent="Guest sandbox";
     $("#auth").hidden=$("#logout").hidden=true;
-    $("#identity").textContent="This GitHub demo runs in your tab. Use sample details. Reload to reset the session and all simulated orders.";
+    $("#identity").textContent="This sandbox resets on reload. Open the full app for accounts and order history.";
     return modal($("#login"));
   }
   $("#identity").textContent=data.email||"You’re ordering as a guest. Sign in to load your saved profile, or create an account to save these preferences. Guest orders stay separate.";
+  if(temporary)$("#identity").textContent+=" Temporary test server. Accounts and order history can reset on restart.";
   $("#auth").hidden=!!data.email; $("#logout").hidden=!data.email;
   modal($("#login"));
 };
 $("#auth").onsubmit=async e=>{
   e.preventDefault();
-  const body=Object.fromEntries(new FormData(e.target)), action=e.submitter.value;
+  const body=Object.fromEntries(new FormData(e.target)), action=e.submitter?.value||"login";
   if(action==="signup")body.profile=data.profile;
-  try{await api("auth/"+action,body);location.reload();}catch(err){notify(err);}
+  await changeAccount(action,body);
 };
-$("#logout").onclick=async()=>{await api("auth/logout",{});location.reload();};
+async function changeAccount(action,body){
+  if(busy)return notify("Please wait for the current request to finish.");
+  busy=true;
+  const buttons=document.querySelectorAll("#auth button,#logout");
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    await api("auth/"+action,body);
+    $("#auth").reset();
+    location.reload();
+  }catch(err){
+    busy=false;
+    buttons.forEach(b=>b.disabled=false);
+    notify(err);
+  }
+}
+$("#logout").onclick=()=>changeAccount("logout",{});
 $("#history").onclick=async()=>{
   voice.stop();
   const box=$("#order-list");
@@ -405,7 +435,7 @@ function watch(order) {
   discover.navigate("talk");
   const badge=node("div","Tracking "+order.order_id+"…","live");
   $("#messages").append(badge);
-  const s=demo ? demo.watch(order.order_id) : new EventSource("/api/orders/"+order.order_id+"/events");
+  const s=demo ? demo.watch(order.order_id) : new EventSource(server+"/api/orders/"+order.order_id+"/events",{withCredentials:Boolean(server)});
   watchers.set(order.order_id,s);
   s.onerror=()=>{if(s.readyState===EventSource.CLOSED) {
     watchers.delete(order.order_id);
@@ -581,7 +611,7 @@ async function send(raw, fromVoice=false, visibleText=""){
       if(!fromVoice&&!input.value)input.value=message;
       throw new Error("Session refreshed. Check your cart, then send your request again.");
     }
-    if(demo && !response.ok && response.headers.get("content-type")?.includes("application/json")){
+    if(!response.ok && response.headers.get("content-type")?.includes("application/json")){
       const detail=(await response.json()).detail;
       if(typeof detail==="string")throw new Error(detail);
     }
