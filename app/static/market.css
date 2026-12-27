@@ -270,6 +270,12 @@ nav .plain,#location,#account,.tabs button{color:var(--ink)}
 .dish-footer strong{font-size:20px;letter-spacing:-.5px}
 .menu-pick{background:var(--red);border-radius:13px;padding:9px 22px;min-width:95px;min-height:44px;color:white;font-size:15px}
 .menu-pick:hover:not(:disabled){background:var(--dark);color:white}
+.menu-quantity{display:flex;align-items:center;min-height:46px}
+.menu-quantity .step{border-radius:13px;background:#f2efff;color:var(--dark);border-color:#d2c9fa}
+.menu-quantity .step button{min-width:44px;min-height:44px;font-size:20px}
+.menu-quantity .step b{min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
+#basket-choice p{line-height:1.55}
+#basket-actions button:last-child{border:none;background:transparent;margin-top:4px}
 @media(max-width:600px){
   .menu-bar{top:-12px;gap:10px;padding:3px 0 10px}
   .menu-bar #back{font-size:14px}

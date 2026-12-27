@@ -209,14 +209,29 @@ function profile(currentTurn=null) {
   $("#mobile-budget").textContent=money(p.budget);
   $(".mobile-prefs").setAttribute("aria-label", "Change preferences, " + p.city + ", " + $("#diet").textContent + ", " + money(p.budget));
 }
-function controls(d,saved=false){
-  const step=node("div",undefined,"step");
-  const change=async by=>{
-    if(busy)return;
-    const updated=await api("cart",{mode:saved?"set_saved":"set",dish_id:d.id,quantity:d.quantity+by,expected_revision:cart.revision});
+// Direct cart edits must never send a chat turn, start checkout or move the user.
+async function editCart(change){
+  if(busy)return notify("Please wait for the current request to finish.");
+  if(needsLogin)return signInAgain();
+  busy=true;
+  voice.clear();
+  $("#send").disabled=true;
+  try{
+    const updated=await api("cart",{expected_revision:cart.revision,...change});
     disableActions();
     renderCart(updated);
-  };
+  }catch(error){
+    // Refresh independently after a conflict or lost response. Never retry a write.
+    if(!needsLogin)await refresh().catch(()=>{});
+    notify(error);
+  }finally{
+    busy=false;
+    $("#send").disabled=false;
+  }
+}
+function controls(d,saved=false){
+  const step=node("div",undefined,"step");
+  const change=by=>editCart({mode:saved?"set_saved":"set",dish_id:d.id,quantity:d.quantity+by});
   const less=button("−",()=>change(-1)), more=button("+",()=>change(1));
   less.ariaLabel="Decrease "+d.name;
   more.ariaLabel="Increase "+d.name;
@@ -225,6 +240,7 @@ function controls(d,saved=false){
 }
 function renderCart(c) {
   cart=c;
+  discover.syncCart();
   const activeCount=c.items.reduce((n,d)=>n+d.quantity,0);
   const count=activeCount+(c.saved?.items||[]).reduce((n,d)=>n+d.quantity,0);
   const badge=$("#count");
@@ -261,11 +277,13 @@ function renderCart(c) {
       node("small",money(basket.budget-basket.total)+" left for this order","left-for-order"));
     if(saved){
       if(activeCount)box.append(node("p",difference(c,basket),"comparison"));
-      box.append(button("Switch to this cart",()=>send("Switch carts"),"secondary"));
+      box.append(button("Switch to this cart",()=>discover.inRestaurants()?
+        editCart({mode:"activate_saved",dish_id:""}):send("Switch carts"),"secondary"));
     }else{
       box.append(node("p","Deliver to "+c.address),
         button("Review order",()=>send("Preview order"),"primary"),
-        button("Clear cart",()=>send("Clear cart"),"secondary"));
+        button("Clear cart",()=>discover.inRestaurants()?
+          editCart({mode:"clear",dish_id:""}):send("Clear cart"),"secondary"));
     }
   }
 }

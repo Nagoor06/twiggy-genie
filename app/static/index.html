@@ -7,10 +7,10 @@
   <title>Twiggy Genie · What's cooking?</title>
   <link rel="icon" href="/static/genie.svg">
   <link rel="stylesheet" href="/static/style.css?v=10">
-  <link rel="stylesheet" href="/static/market.css?v=11">
+  <link rel="stylesheet" href="/static/market.css?v=12">
   <script defer src="/static/voice.js?v=13"></script>
-  <script defer src="/static/explore.js?v=10"></script>
-  <script defer src="/static/ui.js?v=13"></script>
+  <script defer src="/static/explore.js?v=11"></script>
+  <script defer src="/static/ui.js?v=14"></script>
 </head>
 <body>
 <header>
@@ -152,6 +152,11 @@
   </aside>
 </main>
 <dialog id="cart-sheet" aria-label="Your cart"></dialog>
+<dialog id="basket-choice" aria-labelledby="basket-title" aria-describedby="basket-question">
+  <h2 id="basket-title">Different restaurant</h2>
+  <p id="basket-question"></p>
+  <div id="basket-actions"></div>
+</dialog>
 <dialog id="profile" aria-label="Delivery and preferences">
   <form id="settings">
     <h2>Delivery &amp; preferences</h2>
