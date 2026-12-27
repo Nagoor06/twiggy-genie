@@ -180,8 +180,25 @@ async function api(path, body, method){
     return requestJSON(path);
   }
 }
-function profile() {
+function profile(currentTurn=null) {
   const p=data.profile;
+  // Keep old conversations accessible, but never offer a previous city's
+  // restaurant or checkout buttons under the new delivery address.
+  const previous=$("#city").textContent;
+  if(previous && previous!==p.city){
+    const messages=$("#messages");
+    const past=node("details",undefined,"city-history");
+    past.append(node("summary","Previous chat in "+previous));
+    for(const item of Array.from(messages.children)){
+      if(item===currentTurn)break;
+      if(!item.classList.contains("city-history"))past.append(item);
+    }
+    if(past.childElementCount>1){
+      past.querySelectorAll("button").forEach(button=>button.disabled=true);
+      messages.insertBefore(past,currentTurn);
+    }
+    for(const panel of messages.querySelectorAll(".city-history"))panel.open=false;
+  }
   $("#city").textContent=p.city;
   $("#diet").textContent={veg:"Vegetarian",nonveg:"Non-vegetarian",jain:"Jain",eggetarian:"Eggetarian"}[p.diet];
   $("#allergies").textContent=p.allergens.map(pretty).join(", ")||"None set";
@@ -283,6 +300,7 @@ sheet.onclose=()=>{ if(!sheet.open) $("main").append($("#side")); };
 sheet.onclick=e=>{ if (e.target===sheet) sheet.close(); };
 smallScreen.addEventListener("change",()=>{ if(!smallScreen.matches) sheet.close(); });
 document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>{
+  if(busy)return notify("Wait for Genie to finish before changing preferences.");
   if(!data) return notify("Still connecting. Try again shortly.");
   const form=$("#settings"), p=data.profile;
   form.elements.city.replaceChildren(...data.cities.map(city=>new Option(city,city)));
@@ -302,6 +320,8 @@ document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>{
 });
 $("#settings").onsubmit=async e=>{
   e.preventDefault();
+  if(busy)return;
+  busy=true;
   const f=new FormData(e.target);
   const body=Object.fromEntries(f);
   body.allergens=f.getAll("allergens");
@@ -312,6 +332,7 @@ $("#settings").onsubmit=async e=>{
     profile(); disableActions(); voice.clear(); await refresh(); discover.load();
     notify("Preferences saved");
   } catch(err){notify(err);}
+  finally{busy=false;}
 };
 $("#account").onclick=()=>{
   if(needsLogin)return signInAgain();
@@ -481,7 +502,10 @@ function finish(answer, data) {
     }
     answer.append(grid);
     if(data.more)offer("More options");
-    offer("Cheapest first");offer("Fastest first");
+    if(data.sortable && data.options.length>1){
+      if(data.sort!=="price")offer("Cheapest first");
+      if(data.sort!=="eta")offer("Fastest first");
+    }
   }
   const active=data.cart||data.basket;
   if(active?.saved && ["preview","placed","cart"].includes(data.kind)){
@@ -522,6 +546,9 @@ async function send(raw, fromVoice=false, visibleText=""){
   reply.append(img,answer);
   const bubble=node("div",visibleText||message,"bubble");
   if (fromVoice)bubble.prepend(icon("mic"));
+  // A sort is a change to the current list. Replace it only after success.
+  const sortTarget=/^(cheapest|fastest) first[.!?]?$/i.test(message) &&
+    messages.lastElementChild?.matches(".reply:has(.picks)") ? messages.lastElementChild : null;
   messages.append(bubble,reply);
   scrollEnd();
   let result;
@@ -534,6 +561,10 @@ async function send(raw, fromVoice=false, visibleText=""){
       await connect();
       if(!fromVoice&&!input.value)input.value=message;
       throw new Error("Session refreshed. Check your cart, then send your request again.");
+    }
+    if(demo && !response.ok && response.headers.get("content-type")?.includes("application/json")){
+      const detail=(await response.json()).detail;
+      if(typeof detail==="string")throw new Error(detail);
     }
     if(!response.ok || !(response.headers.get("content-type")||"").includes("text/event-stream"))
       throw new Error("Genie couldn’t finish. Check your cart and orders before retrying.");
@@ -559,6 +590,10 @@ async function send(raw, fromVoice=false, visibleText=""){
           output.textContent=payload.text;
           result=payload;
           finish(answer,payload);
+          if(sortTarget && payload.sort && payload.options){
+            sortTarget.remove();
+            bubble.remove();
+          }
           // Enable actions when this turn has finished updating both carts.
           answer.querySelectorAll("button").forEach(el=>el.disabled=true);
           if(steps.childElementCount>1)answer.append(steps);
@@ -577,7 +612,7 @@ async function send(raw, fromVoice=false, visibleText=""){
     if(result?.kind==="profile"){
       try{
         data=result.preferences?{...data,profile:result.preferences}:await api("profile");
-        profile();discover.load();
+        profile(bubble);discover.load();
       }catch(e){notify(e);}
     }
     if(result?.cart || result?.basket)renderCart(result.cart || result.basket);

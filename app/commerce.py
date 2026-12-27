@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from . import store
-from .catalog import (BREAKFAST, DISHES, MENUS, RESTAURANTS, Diet, Dish, Model, Restaurant,
+from .catalog import (BREAKFAST, DISHES, MENUS, RESTAURANTS, SNACKS, Diet, Dish, Model, Restaurant,
                       RuleError, allergens, conflict, travel)
 
 STATES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
@@ -23,6 +23,8 @@ class Filters(Model):
     cuisine: str | None = None
     city: str | None = None
     breakfast: bool = False
+    snack: bool = False
+    sort_by: Literal["rating", "price", "eta"] = "rating"
     veg_only: bool = False
     nonveg_only: bool = False
     diet: Diet | None = None
@@ -169,6 +171,8 @@ def search(uid, f: Filters) -> Results:
                 continue
             if f.breakfast and BREAKFAST.isdisjoint(d.name.lower().split()):
                 continue
+            if f.snack and SNACKS.isdisjoint(d.name.lower().split()):
+                continue
             if f.nonveg_only and d.veg_type != "nonveg":
                 continue
             if f.veg_only and d.veg_type != "veg" or conflict(d, p, f.diet, exclude):
@@ -183,11 +187,22 @@ def search(uid, f: Filters) -> Results:
                 continue
             matches.append(Option(**d.model_dump(), eta_minutes=eta))
         if matches:
-            matches.sort(key=lambda d: (-d.rating, d.price, d.eta_minutes, d.id))
+            # Sort before the five-match tool limit, or a cheap/quick dish can be hidden.
+            if f.sort_by == "price":
+                matches.sort(key=lambda d: (d.price, d.eta_minutes, -d.rating, d.id))
+            elif f.sort_by == "eta":
+                matches.sort(key=lambda d: (d.eta_minutes, d.price, -d.rating, d.id))
+            else:
+                matches.sort(key=lambda d: (-d.rating, d.price, d.eta_minutes, d.id))
             results.append(Match(**r.model_dump(), travel_minutes=minutes,
                                  eta_minutes=min(d.eta_minutes for d in matches),
                                  min_price=min(d.price for d in matches), matches=matches[:5]))
-    results.sort(key=lambda r: (-r.rating, r.eta_minutes, r.min_price, r.id))
+    if f.sort_by == "price":
+        results.sort(key=lambda r: (r.min_price, r.eta_minutes, -r.rating, r.id))
+    elif f.sort_by == "eta":
+        results.sort(key=lambda r: (r.eta_minutes, r.min_price, -r.rating, r.id))
+    else:
+        results.sort(key=lambda r: (-r.rating, r.eta_minutes, r.min_price, r.id))
     return Results(restaurants=results[:f.limit])
 
 

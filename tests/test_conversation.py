@@ -93,6 +93,31 @@ class ConversationTest(unittest.TestCase):
         self.turn("cancel it", "ready")
         self.assertFalse(self.orders())
 
+    def test_city_switch_sort_and_snack_requests_over_mcp(self):
+        self.turn("Find me a dessert under ₹200", "dishes")
+        for text, field in [("Fastest first", "eta_minutes"), ("Cheapest first", "price")]:
+            options = self.turn(text, "dishes")["options"]
+            values = [dish[field] for dish in options]
+            self.assertEqual(values, sorted(values))
+            self.assertTrue(all(d["price"] < 200 for d in options))
+        self.turn("Change city to Hyderabad", "ready")
+        self.turn("2", "ready")
+        self.turn("Find me a dessert under ₹200", "alternatives")
+        self.assertTrue(all(d["price"] < 200 for d in self.turn("Show options", "dishes")["options"]))
+        snacks = self.turn("snake ideas", "dishes")
+        self.assertIn("Snack ideas in Hyderabad", snacks["text"])
+        self.assertFalse(self.turn("give me one day", "dishes")["basket"]["items"])
+        cart = self.turn("1 biryani", "review")["cart"]
+        self.assertIn("Biryani", cart["items"][0]["name"])
+        self.assertEqual(cart["city"], "Hyderabad")
+        self.assertFalse(self.orders())
+
+    def test_recommendation_does_not_add_twice(self):
+        preview = self.turn("Surprise me with a meal for this time of day", "review")
+        repeated = self.turn("Surprise me with a meal for this time of day", "dishes")
+        self.assertEqual(preview["cart"]["items"], repeated["basket"]["items"])
+        self.assertFalse(self.orders())
+
     def test_repeating_either_review_is_read_only_and_preserves_the_stage(self):
         for qty, budget in [(1, 1000), (10, 5000)]:
             self.auth = token(self.client, diet="veg", budget=budget)

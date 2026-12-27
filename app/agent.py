@@ -342,7 +342,7 @@ class Genie:
         if early:
             return early
         proposal = self.state.get("proposal")
-        rest, rules = nlu.limits(text, self.state.get("rules", {}))
+        rest, rules = self.flow.search_limits(text, refine=refine, has_items=bool(items))
         self.state.update(rules=rules, revision=cart["revision"])
         places = self.state.get("places", [])
         options = self.state.get("options", [])
@@ -472,7 +472,11 @@ class Genie:
                            "Say “set my diet to non-vegetarian” to change it, or browse your current menu.")
         browse = bool(re.search(r"\b(show|list|find|options|menu|browse|suggestions|what are|recommendations|choices|alternatives|what else)\b", rest))
         surprise = bool(re.search(r"\b(surprise|recommend|pick for me|time of day|anything|kuch bhi)\b", rest))
-        browse = browse or fuzzy or breakfast
+        browse = browse or fuzzy or breakfast or bool(prefs.get("snack"))
+        # A fresh recommendation while a cart exists should not add a duplicate
+        # or silently limit discovery to the current restaurant.
+        if items and not target and not prefs.get("dish_query") and not prefs.get("query"):
+            browse = browse or surprise or bool(prefs and re.search(r"\b(?:meal|something|ideas)\b", rest))
         if prefs.get("query","").startswith("R") and "dish_query" not in prefs and not surprise:
             browse = True
         if not (prefs or browse or surprise or
@@ -520,10 +524,16 @@ class Genie:
                 return message("refuse", f"{reason} Would you like a different dish?")
         args = {**prefs, **{k: v for k, v in rules.items() if k != "max_total"},
                 "max_price": max(0, (cap - used) // qty)}
+        sort = {"cheapest first": "price", "fastest first": "eta"}.get(text)
+        if sort:
+            args["sort_by"] = sort
         results = await self.call("search_restaurants", **args)
         meal, favourites = nlu.category_now()
         def rank(pair):
             r, d = pair
+            if sort:
+                price, eta = d["price"], d["eta_minutes"]
+                return (price, eta, -d["rating"], d["id"]) if sort == "price" else (eta, price, -d["rating"], d["id"])
             score = 2 * d["rating"] + r["rating"] - d["eta_minutes"] / 50
             if surprise and any(w in d["name"].lower() for w in favourites):
                 score += 4
@@ -569,11 +579,18 @@ class Genie:
                 lead = f"I heard “{query}”. Are these the dishes you meant?"
             elif prefs.get("breakfast"):
                 lead = f"Breakfast picks in {self.profile.city}."
+            elif prefs.get("snack"):
+                lead = f"Snack ideas in {self.profile.city}."
             else:
                 lead = f"Here are my picks in {self.profile.city}."
             if cart["items"]:
                 lead += " Your cart is unchanged."
-            return self.show_choices(visible, qty, lead+" Choose by name or number.", offset+len(visible)<len(options), page=page)
+            if sort:
+                lead += " " + text.capitalize() + "."
+            result = self.show_choices(visible, qty, lead+" Choose by name or number.",
+                                       offset+len(visible)<len(options), page=page)
+            result.update(sort=sort, sortable=True)
+            return result
         r, d = candidates[0]
         menu = await self.call("get_menu", restaurant_id=r["id"])
         if not menu["restaurant"]["is_open"] or not any(x["id"] == d["id"] for x in menu["dishes"]):
@@ -627,8 +644,11 @@ class Genie:
                                        f"over your ₹{cap} limit.{high} Nothing added. Would you like other options?",
                                        quoted_total=cost, alternative=alternative)
         if args.get("cuisine") == "Desserts" and not args.get("query"):
-            return dialogue.prompt(f"No eligible dessert in {self.profile.city} for up to ₹{args['max_price']}. "
-                                   "Should I show other foods under the same limit?",
+            city = self.profile.city
+            open_here = any(r.city == city and r.cuisine == "Desserts" and r.is_open for r in RESTAURANTS.values())
+            reason = (f"No dessert in {city} matches your preferences at this price." if open_here
+                      else f"No dessert restaurants are open in the {city} demo menu.")
+            return dialogue.prompt(f"{reason} Show other foods up to ₹{args['max_price']}?",
                                    "Show options", "Edit preferences", kind="unavailable")
         return message("unavailable", f"I couldn’t find {name} in {self.profile.city} that fits your "
                        "diet, exclusions, time and budget. Would you like other options?")

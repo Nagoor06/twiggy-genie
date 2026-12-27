@@ -16,6 +16,8 @@ CENTRES = {
 # A meal is an explicit search filter, independent of the server's clock.
 BREAKFAST = frozenset({"idli", "dosa", "upma", "paratha", "vada", "bhature", "poha"})
 
+SNACKS = frozenset({"chaat", "puri", "pav", "dabeli", "vada", "roll", "chikki", "idli", "salad"})
+
 DIETS = {
     "veg": {"veg"}, "jain": {"veg"}, "eggetarian": {"veg", "egg"},
     "nonveg": {"nonveg", "egg", "veg"},

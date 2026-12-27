@@ -42,6 +42,7 @@ def search_restaurants(
     breakfast: bool = False, veg_only: bool = False, nonveg_only: bool = False, diet: Diet | None = None, exclude_allergens: list[str] | None = None,
     min_rating: float = 0, min_price: int = 0, max_price: int | None = None,
     max_eta_minutes: int | None = None, min_spice: int = 0, max_spice: int = 5, limit: int = 20,
+    snack: bool = False, sort_by: Literal["rating", "price", "eta"] = "rating",
 ) -> shop.Results:
     """Find open local restaurants with eligible dishes. Query by name, ID or dish.
     Use dish_query to require words in the dish name, even when a restaurant has a similar name.
@@ -52,7 +53,7 @@ def search_restaurants(
         query=query, dish_query=dish_query, cuisine=cuisine, city=city, breakfast=breakfast, veg_only=veg_only, nonveg_only=nonveg_only, diet=diet,
         exclude_allergens=exclude_allergens or [], min_rating=min_rating, min_price=min_price,
         max_price=max_price, max_eta_minutes=max_eta_minutes, min_spice=min_spice,
-        max_spice=max_spice, limit=limit))
+        max_spice=max_spice, limit=limit, snack=snack, sort_by=sort_by))
 
 
 @server.tool()

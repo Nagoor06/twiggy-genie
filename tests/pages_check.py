@@ -61,6 +61,80 @@ def run():
         assert not page.evaluate("api('orders')")
         print("Contextual selection, repeat and refusal passed.", flush=True)
 
+        page.reload()
+        ready()
+        page.locator("[data-page=talk]").click()
+        # Exercise the shared UI buttons themselves. An option selection skips
+        # the get_menu step used by a direct recommendation.
+        def settle():
+            page.wait_for_function("!busy")
+            expect(page.locator(".reply").last).not_to_contain_text("couldn’t finish")
+            assert not errors, errors
+
+        def type_turn(text):
+            page.locator("#prompt").fill(text)
+            page.locator("#send").click()
+            settle()
+
+        def shortcut(label):
+            page.locator("#chat-ideas").get_by_role("button", name=label).click()
+            settle()
+
+        def city(name):
+            page.locator(".mobile-prefs").click()
+            page.locator("#settings [name=city]").select_option(name)
+            page.locator("#settings button.primary").click()
+            expect(page.locator("#profile")).to_be_hidden()
+            page.wait_for_function("!busy")
+            expect(page.locator("#city")).to_have_text(name)
+            expect(page.locator("#mobile-city")).to_have_text(name)
+            assert page.evaluate("api('cart').then(c=>c.city)") == name
+
+        for label in ("Surprise me", "Light bites", "Spicy & bold"):
+            shortcut(label)
+            expect(page.locator(".receipt").last).to_contain_text("Bengaluru")
+            type_turn("clear cart")
+            assert not page.evaluate("api('cart').then(c=>c.items)")
+        shortcut("Sweet treats")
+        expect(page.locator(".picks")).to_have_count(1)
+        before = page.locator(".bubble").count()
+        for label in ("Fastest first", "Cheapest first", "Fastest first"):
+            page.locator(".picks + .actions").get_by_role("button", name=label).click()
+            settle()
+            expect(page.locator(".picks")).to_have_count(1)
+            expect(page.locator(".bubble")).to_have_count(before)
+            expect(page.locator(".reply-text").last).to_contain_text(label)
+            expect(page.locator(".picks + .actions").get_by_role("button", name=label)).to_have_count(0)
+        city("Hyderabad")
+        expect(page.locator(".city-history > summary")).to_contain_text("Bengaluru")
+        expect(page.locator(".city-history .option").first).to_be_hidden()
+        expect(page.locator(".city-history .option").first).to_be_disabled()
+        for label in ("Surprise me", "Light bites"):
+            shortcut(label)
+            expect(page.locator(".receipt").last).to_contain_text("Hyderabad")
+            type_turn("clear cart")
+        shortcut("Sweet treats")
+        expect(page.locator(".reply-text").last).to_contain_text("Hyderabad")
+        page.locator(".reply").last.get_by_role("button", name="Show options").click()
+        settle()
+        page.locator(".reply").last.locator(".option").first.click()
+        settle()
+        expect(page.locator(".receipt").last).to_contain_text("Hyderabad")
+        type_turn("Yes")
+        assert len(page.evaluate("api('orders')")) == 1
+        type_turn("hello")
+        type_turn("snake ideas")
+        expect(page.locator(".reply-text").last).to_contain_text("Snack ideas in Hyderabad")
+        type_turn("give me one day")
+        assert not page.evaluate("api('cart').then(c=>c.items)")
+        type_turn("1 biryani")
+        expect(page.locator(".receipt").last).to_contain_text("Biryani")
+        expect(page.locator(".receipt").last).to_contain_text("Hyderabad")
+        assert len(page.evaluate("api('orders')")) == 1
+        assert not errors and not unexpected, (errors, unexpected)
+        print("Pages shortcuts, sorting, city change and Hyderabad transcript passed.", flush=True)
+        page.reload()
+        ready()
         page.locator("#mic").click()
         state = page.locator("#voice-state")
 
@@ -73,7 +147,7 @@ def run():
             assert len(page.evaluate("api('orders')")) == orders
             page.evaluate("readDone()")
 
-        say("review cart")
+        say("order a dosa")
         say("yes")
         say("how much")
         expect(page.locator(".reply").last).to_contain_text("Final check")
