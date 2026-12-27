@@ -1,0 +1,233 @@
+"""One dialogue state per customer. Only a reviewed cart can accept consent."""
+from dataclasses import dataclass
+from enum import StrEnum, auto
+import re
+
+from . import language as nlu, matching
+
+
+class Phase(StrEnum):
+    READY = auto()
+    RESTAURANTS = auto()
+    DISHES = auto()
+    QUANTITY = auto()
+    CONFIRM_QUANTITY = auto()
+    BUDGET = auto()
+    SWITCH = auto()
+    COMPARE = auto()
+    ALTERNATIVES = auto()
+    REVIEW = auto()
+    FINAL = auto()
+    TRACKING = auto()
+
+
+class Action(StrEnum):
+    REQUEST = auto()
+    REPEAT = auto()
+    CLARIFY = auto()
+    NEXT = auto()
+    PICK_SHOP = auto()
+    PICK_DISH = auto()
+    RESIZE = auto()
+    ACCEPT_QUANTITY = auto()
+    REFINE = auto()
+    SET_BUDGET = auto()
+    ASK_BUDGET = auto()
+    REPLACE = auto()
+    BOTH = auto()
+    KEEP = auto()
+    COMPARE = auto()
+    SWITCH = auto()
+    ALTERNATIVES = auto()
+    REVIEW = auto()
+    APPROVE = auto()
+    DECLINE = auto()
+    TRACK = auto()
+    CANCEL_ORDER = auto()
+    CLEAR = auto()
+    PROFILE = auto()
+
+
+# The same short reply has different effects depending on the open question.
+# Unlisted answers clarify. In particular there is no global "yes" handler.
+ANSWERS = {
+    Phase.RESTAURANTS: {"number": Action.PICK_SHOP, "more": Action.NEXT},
+    Phase.DISHES: {"number": Action.PICK_DISH, "more": Action.NEXT},
+    Phase.QUANTITY: {"number": Action.RESIZE, "no": Action.KEEP},
+    Phase.CONFIRM_QUANTITY: {"yes": Action.ACCEPT_QUANTITY, "number": Action.RESIZE, "no": Action.KEEP},
+    Phase.BUDGET: {"number": Action.SET_BUDGET, "no": Action.KEEP},
+    Phase.SWITCH: {"no": Action.KEEP, "replace": Action.REPLACE, "both": Action.BOTH},
+    Phase.COMPARE: {"first": Action.REVIEW, "second": Action.SWITCH},
+    Phase.ALTERNATIVES: {"yes": Action.ALTERNATIVES, "more": Action.ALTERNATIVES},
+    Phase.REVIEW: {"yes": Action.APPROVE, "continue": Action.APPROVE},
+    Phase.FINAL: {"yes": Action.APPROVE},
+    Phase.TRACKING: {"status": Action.TRACK, "cancel_it": Action.CANCEL_ORDER},
+}
+
+HINTS = {
+    Phase.RESTAURANTS: "Say a restaurant name or number",
+    Phase.DISHES: "Say a dish name or number",
+    Phase.QUANTITY: "Say how many portions you want",
+    Phase.CONFIRM_QUANTITY: "Say “yes”, another quantity or “keep cart”",
+    Phase.BUDGET: "Say the new budget in rupees",
+    Phase.COMPARE: "Say “first” or “second”",
+    Phase.ALTERNATIVES: "Say “yes” for other options",
+    Phase.REVIEW: "First check: say “yes” or “confirm order”",
+    Phase.FINAL: "Final check: say “yes” or “confirm total”",
+}
+
+CHECKOUT = {Phase.REVIEW, Phase.FINAL}
+LISTS = {Phase.RESTAURANTS, Phase.DISHES}
+
+
+@dataclass(frozen=True)
+class Decision:
+    action: Action
+    text: str
+    index: int | None = None
+
+
+class Conversation:
+    def __init__(self, saved):
+        # Never infer an approval stage from legacy flags or an unknown state.
+        self.data = saved
+        try:
+            Phase(saved.get("phase"))
+        except ValueError:
+            self.reset()
+
+    @property
+    def phase(self):
+        return Phase(self.data["phase"])
+
+    def enter(self, phase, **slots):
+        """Replace the prior question and all of its slots, including any approval."""
+        shared = {key: self.data[key] for key in ("rules", "revision") if key in self.data}
+        self.data.clear()
+        self.data.update(shared, phase=phase, **slots)
+
+    def reset(self):
+        self.data.clear()
+        self.enter(Phase.READY)
+
+    def bind(self, revision):
+        changed = self.data.get("revision", revision) != revision
+        if changed:
+            self.reset()
+        self.data["revision"] = revision
+        self.data.setdefault("rules", {"exclude_allergens": []})
+        return changed
+
+    def public(self):
+        """Only UI guidance crosses the wire, never a checkout capability."""
+        hint = HINTS.get(self.phase, "")
+        if self.phase == Phase.SWITCH:
+            hint = "Say “replace cart” or “keep cart”"
+            if self.data.get("can_compare"):
+                hint = "Say “replace cart”, “keep both carts” or “keep cart”"
+        return {"state": self.phase, "hint": hint}
+
+    def resolve(self, raw, voice):
+        phase = self.phase
+        text = nlu.conversation_text(raw, phase == Phase.SWITCH)
+        original = nlu.normalize(raw)
+
+        def decide(action, index=None):
+            return Decision(action, text, index)
+
+        def answer(event, index=None):
+            action = ANSWERS.get(phase, {}).get(event)
+            if action is None:
+                action = Action.DECLINE if event == "no" else Action.CLARIFY
+            return decide(action, index)
+
+        if text in {"repeat", "repeat that", "say it again", "say that again", "come again",
+                    "pardon me", "what did you say", "read that again", "repeat the question"}:
+            return decide(Action.REPEAT)
+        if phase in CHECKOUT:
+            if text in {"what is the total", "what's the total", "how much", "read the total", "total"}:
+                return decide(Action.REPEAT)
+            if text in {"cancel it", "cancel order", "cancel my order", "cancel checkout", "don't place it"}:
+                return decide(Action.DECLINE)
+            if re.fullmatch(r"yes[, ]+continue(?: please)?", original):
+                return answer("continue") if voice or self.data.get("voice_required") else decide(Action.CLARIFY)
+        if text in {"no mind", "nevermind", "never mind", "leave it", "forget it", "no never mind", "keep cart"}:
+            return decide(Action.KEEP)
+        if text in nlu.NO:
+            return answer("no")
+        # Consent is checked against the entire original phrase. No fuzzy dish
+        # matching, partial transcript, or normalized prefix may authorize it.
+        affirmative = nlu.voice_affirmation(raw) if voice else original in nlu.YES
+        if affirmative and phase in CHECKOUT:
+            return answer("yes")
+        if text in {"preview", "checkout", "preview order", "review order", "review cart",
+                    "show cart", "view cart", "place order", "order now", "show my cart"}:
+            return decide(Action.REVIEW)
+        if affirmative or text in nlu.YES or text == "confirm total":
+            if phase in CHECKOUT:
+                return decide(Action.CLARIFY)
+            if phase in {Phase.ALTERNATIVES, Phase.CONFIRM_QUANTITY} and original not in {"yes", "yes please", "yeah", "sure", "yep", "haan"}:
+                return decide(Action.CLARIFY)
+            return answer("yes")
+        if text in {"set budget", "change budget", "change my budget", "update budget", "update my budget",
+                    "make budget", "set my budget", "update my budget limit"}:
+            return decide(Action.ASK_BUDGET)
+        if phase == Phase.BUDGET and re.fullmatch(r"(?:₹|rs\.? ?)?\d{1,6}(?: rupees)?|one thousand", text):
+            return answer("number")
+        if text in {"replace cart", "replace my cart", "switch restaurant", "replace it"}:
+            return answer("replace")
+        if text == "keep both carts":
+            return answer("both")
+        if text == "switch carts":
+            return decide(Action.SWITCH)
+        if text in {"compare carts", "both carts", "show both carts", "my carts"}:
+            return decide(Action.COMPARE)
+        if text in {"empty cart", "clear cart", "clear my cart", "delete my cart", "empty my cart",
+                    "delete cart", "start over", "remove all"}:
+            return decide(Action.CLEAR)
+        if text in {"where is it", "where's it", "track it", "what's its status"}:
+            return answer("status")
+        if text == "cancel it":
+            return answer("cancel_it")
+        if re.fullmatch(r"cancel (?:my |the |last )?(?:order|tg [0-9a-f]{12})", text):
+            return decide(Action.CANCEL_ORDER)
+        if re.search(r"\b(track|status|where is|where’s)\b", text):
+            return decide(Action.TRACK)
+        if text in {"more options", "next page", "show more", "show more options", "next", "more", "what else"}:
+            if phase not in LISTS and text in {"more options", "show more options", "what else"}:
+                return decide(Action.ALTERNATIVES)
+            return answer("more")
+        if phase == Phase.RESTAURANTS and text in {"other restaurants", "more restaurants", "different restaurants"}:
+            return answer("more")
+        if text in {"cheaper options", "cheapest first", "fastest first"}:
+            return decide(Action.NEXT)
+        if phase in {Phase.QUANTITY, Phase.CONFIRM_QUANTITY} and matching.edit_quantity(text, True)[0] is not None:
+            return answer("number")
+        if phase in LISTS:
+            if text in {"cheaper", "something cheaper", "cheaper ones", "lowest first", "faster", "fastest"}:
+                text = "fastest first" if text.startswith("fast") else "cheapest first"
+                return decide(Action.NEXT)
+            if re.fullmatch(r"(?:(?:show|me|only|just|the|ones|something|make|it) )*"
+                            r"(?:(?:under|below|within|up to) (?:₹|rs ?)?[0-9]+(?: rupees)?|"
+                            r"(?:mild|less spicy|spicy|vegetarian|veg|jain|nonveg)(?: ones| dishes| options)?)", text):
+                return decide(Action.REFINE)
+        if phase in LISTS or phase == Phase.COMPARE:
+            choice = re.sub(r"^(?:i(?:'|’)ll (?:take|have)|i want|let(?:'|’)s go with|go with) ", "", text)
+            index = matching.ordinal(choice)
+            if choice in {"that one", "this one", "it", "that"} and phase in LISTS:
+                visible = self.data.get("places") or self.data.get("options", [])
+                if len(visible) != 1:
+                    return decide(Action.CLARIFY)
+                index = 0
+            if index is not None:
+                if phase == Phase.COMPARE:
+                    return answer({0: "first", 1: "second"}.get(index, "unknown"))
+                return answer("number", index)
+        if re.match(r"^(?:change (?:it|that) to|make (?:it|that)) (?:nonveg|vegetarian|veg) ", text):
+            text = re.sub(r"^(?:change (?:it|that) to|make (?:it|that)) ", "show ", text)
+        if text == "edit preferences" or nlu.profile_command(text) is not None:
+            return decide(Action.PROFILE)
+        text = re.sub(r"\b(?:break fast|brake fast|break first|break upon|breakfasts)\b", "breakfast", text)
+        if re.search(r"\b(add|show|view|review)\b", text):
+            text = re.sub(r"\b(my |the )?card$", "cart", text)
+        return decide(Action.REQUEST)

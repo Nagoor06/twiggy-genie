@@ -48,7 +48,7 @@ function harness() {
 test("Only recognized final commands barge in; echo, noise and interim hypotheses do not", async()=>{
   const h=harness();
   try {
-    h.start();h.say("Show restaurants");
+    h.start();h.say("enable interruptions");await settle();h.say("Show restaurants");
     h.reply({kind:"restaurants",text:"Restaurants",restaurants:[{name:"Tiffin Express",eta_minutes:20}]});
     await settle();
     assert.ok(h.rec&&h.speech);
@@ -91,7 +91,7 @@ test("Two voice confirmation turns, automatic resume and no duplicates from late
 test("Recover transient recognizer errors and fall back on devices with no duplex audio",async()=>{
   const h=harness();
   try{
-    h.start();h.rec.onerror({error:"network"});
+    h.start();h.say("enable interruptions");await settle();h.rec.onerror({error:"network"});
     await settle(300);assert.ok(h.rec);
     h.say("Show options");h.reply({kind:"clarify",text:"Which dish?"});await settle();
     h.rec.onerror({error:"audio-capture"});assert.equal(h.rec,null);

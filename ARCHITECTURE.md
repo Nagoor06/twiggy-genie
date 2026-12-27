@@ -39,6 +39,23 @@ A caller never supplies the owner ID. HTTP requests derive it from the authentic
 4. In a writer transaction, apply edits, recompute the whole cart, reject closed or cross-city restaurants, mixed restaurants, diet conflicts and over-limit totals. A failed swap rolls back its deletion. Every accepted change invalidates all previews. Full profile replacement clears both carts with a warning in settings. A chat preference patch revalidates both baskets in the same transaction and rolls back on conflict.
 5. Re-read the catalogue and recalculate the cart at preview and checkout. Meal times use the longest prep in a single kitchen plus travel. Travel is the ceiling of Haversine distance in km times 60/24. Optional address coordinates override the city-centre point. The street text is not geocoded. The seed is_open flag is authoritative.
 
+## Conversation state
+
+The per-user lock serializes typed and spoken turns. The conversation module resolves a turn against one active phase, its choices, the last prompt and the current cart revision. The agent executes that decision through the commerce tools. Entering a new phase drops the previous question and its temporary data. Only the rules and revision carry over automatically. The UI receives a state name and a listening hint. Checkout tokens remain private.
+
+| Open question | Example | Transition |
+| --- | --- | --- |
+| Restaurant list | “second” | Open that restaurant's menu |
+| Dish list | “second” | Choose a dish from this page, subject to cart checks |
+| Quantity or budget | “two” or “500” | Edit portions or set the requested budget |
+| Restaurant change | “yes” | Clarify whether to replace, compare or keep |
+| Compare carts | “second” | Switch the active cart and review |
+| First voice review | “yes” | Read the final total |
+| Final review | “how much” | Read the same total without committing |
+| Order tracking | “where is it” | Check the order status |
+
+The language module recognizes phrases and extracts constraints. Optional model hints can refine a search. Only conversation transitions can interpret a turn as consent.
+
 ## Consent protocol
 
 ```mermaid
@@ -57,7 +74,7 @@ Preview mints a random capability with a five-minute lifetime. The commerce tabl
 
 Checkout uses BEGIN IMMEDIATE. Validation, inserting one immutable order, removing the cart and consuming the confirmation commit together. Competing requests see the consumed state. There is no external payment or delivery side effect. In a real payment integration, persist an idempotency key and an outbox record in that same transaction.
 
-Genie accepts only a small set of complete affirmative utterances in the pending state. Any intervening turn discards that consent opportunity. An external MCP host controls its own conversation. The backend can verify token sequence and ownership but cannot prove a human saw a third-party host's prompt. A trusted UI approval channel would be necessary for that guarantee.
+Genie accepts only a small set of complete affirmative utterances in the pending state. A repeat or clarification leaves the existing deadline and stage intact. A new request, refusal, reset, cart revision change or expired preview invalidates the pending approval. An external MCP host controls its own conversation. The backend can verify token sequence and ownership but cannot prove a human saw a third-party host's prompt. A trusted UI approval channel would be necessary for that guarantee.
 
 ## Dialogue, simulation and failure modes
 
@@ -81,7 +98,7 @@ A profile command is routed before food extraction. An unknown preference opens 
 
 The active and saved carts share a revision. Every edit to either invalidates the active checkout capability. The server exchanges their lines under one SQLite writer lock and recalculates totals from the catalogue. The active order alone enters the immutable checkout snapshot. A successful checkout leaves the other basket available for a separate review and consent. Profile budgets apply to each order independently.
 
-Voice turns skip artificial word pacing. The final chat event includes the latest baskets and any changed profile, saving follow-up requests. During a spoken reply, the browser can listen for a distinct final command to interrupt playback. When playback finishes, fails, times out or is muted, the client aborts that recognizer and rejects its late callbacks. It waits 220 ms for the speaker audio to fade before starting a fresh recognizer. For the next 2.2 seconds it checks for the end of the spoken reply while allowing the user to repeat menu choices. If the microphone captures a likely echo or the device cannot listen while speaking, recognition pauses during subsequent replies until the user starts a new voice session.
+Voice turns skip artificial word pacing. The final chat event includes the latest baskets and any changed profile, saving follow-up requests. Recognition pauses during speech by default. An explicit “enable interruptions” command opts in for ordinary replies in this session only. Checkout always pauses recognition. The browser rejects callbacks from old recognizers, waits for playback to stop and allows 220 ms for the speakers to settle before opening the microphone. A 4.5 second echo check compares transcripts with recent speech. Suspected feedback disables interruptions. Silence retries are bounded and never replay a chat request.
 
 ## Matching short follow-ups
 

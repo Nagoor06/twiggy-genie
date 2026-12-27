@@ -4,7 +4,9 @@ Order from a seeded food catalogue through an MCP client or a streaming web chat
 
 **Stack** · FastAPI, SQLite, official MCP Python SDK, browser JavaScript, server-sent events. Python 3.12 is the tested interpreter. Local mode requires no model key.
 
-## Try the live app
+## Try the ordering flow
+
+For the latest version, [run the GitHub source locally](#run-locally). The links below point to an older hosted snapshot. It does not receive GitHub updates automatically.
 
 [Open Twiggy Genie](https://twiggy-genie-nagoor06.onrender.com/) · [Restaurants](https://twiggy-genie-nagoor06.onrender.com/#restaurants) · [API docs](https://twiggy-genie-nagoor06.onrender.com/docs) · [Health](https://twiggy-genie-nagoor06.onrender.com/health) · [Live checks](https://github.com/Nagoor06/twiggy-genie/actions/workflows/live-demo.yml)
 
@@ -59,17 +61,21 @@ Try these prompts in separate carts.
 
 ## Matching conversational requests
 
+Typed messages and final voice transcripts go through one [conversation state machine](app/conversation.py). Try “show restaurants”, “second”, “only under 450”, “the first one”, “change quantity” and “two”. The number first selects a restaurant, then selects a dish, then sets a quantity. “That one” needs a single visible choice. “More restaurants” advances the current results. At the end of the list Genie keeps the last choices available.
+
+Genie uses the open question, visible results and cart revision to interpret follow-ups. It can ask for clarification. Local interpretation is deterministic, with optional model hints for search only.
+
 Both typed and spoken input accept incomplete dish names and restaurant branches. Try “Show me breakfast”, “other restaurants”, “Chaat Hub one” and “idly”. Menu search uses the seed vocabulary, partial word matches and common phonetic variants. Multiple or uncertain matches produce numbered options. If Genie misses the next phrase, try the number or a word from the dish. It keeps the last list during clarification.
 
 “Make it to” and “make it for” can be misheard quantities. Genie quotes two or four portions and checks the total. A quote alone cannot raise the cap or place an order. Say “set my budget to 600” to change the limit explicitly. “No mind” drops the pending request. “Delete my card” prompts for clarification before clearing a food cart.
 
 ## Hands-free ordering
 
-Tap the microphone once and allow access. Try “show me options” and “the second one” on successive turns. Voice uses English (India). When you see **Listening**, speak normally. You can interrupt a spoken reply with a clear command such as “more options” while the screen says **Speak a new command to interrupt**.
+Tap the microphone once and allow access. Speak when you see **Listening**. By default Genie stops recognition before reading a reply and starts a new recognizer when the speaker has settled. It continues hands-free. **Read aloud** toggles spoken replies.
 
-If the microphone picks up Genie's voice or the device cannot listen during playback, Genie waits until it finishes speaking before listening again for the rest of that voice session. You can keep talking hands-free. Toggle **Read aloud** to mute or enable spoken replies.
+To talk over ordinary replies, say “enable interruptions” while listening. Say “disable interruptions” to switch back. Interruptions are off during checkout. If Genie detects feedback, it waits for the end of each reply. Each new voice session starts with interruptions off.
 
-After reviewing an order, say **yes** or **confirm order**. Genie asks for a final confirmation including the amount. Say **yes** or **confirm total** to submit. Both ordinary and high-value voice orders require two separate affirmative turns. Corrections, refusal or a changed or expired cart invalidate checkout approval. Buttons and typed replies remain available; typed orders below ₹2,000 retain one confirmation.
+After reviewing an order, say **yes** or **confirm order**. Genie asks for a final confirmation including the amount. Say **yes** or **confirm total** to submit. Both ordinary and high-value voice orders require two separate affirmative turns. “Yes, continue” can advance the first voice check only. “Repeat that” and “how much” repeat the current review without approving it or extending its expiry. Corrections, refusal or a changed or expired cart invalidate checkout approval. Buttons and typed replies remain available; typed orders below ₹2,000 retain one confirmation.
 
 To end the session, tap **End**, tap the mic while listening, or say **stop listening**. Switching tabs, typing, opening a dialog or 90 seconds of inactivity ends listening. Browser speech recognition requires support and microphone permission over HTTPS or localhost. A browser may process audio using its own online speech service. Twiggy receives text and never uploads audio itself. Use the keyboard if voice input is unavailable.
 
@@ -128,7 +134,7 @@ python -m unittest discover -v
 python evaluate.py
 ```
 
-Both commands start an isolated local HTTP server and temporary database. The 38 integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
+Both commands start an isolated local HTTP server and temporary database. The integration and policy tests cover all eight tools over a real TCP connection, output schemas, signup and logout, cross-user reads and writes, catalogue filters, diet matrix, allergies, injection payload exclusion, failed swaps, concurrent placement, expiry, double consent, status streaming, repeat orders, Hinglish and multi-turn edits.
 
 The recorded run in [eval-results.json](eval-results.json) used the supplied 40 prompts, one fresh profile each. For each actual preview, the harness checks that no order exists before yes, then sends yes and verifies the committed order, amounts and empty cart. It independently checks the source labels, city, open flag, budget, profile and expected outcome. A clarification or refusal only passes when appropriate. The script exits nonzero on constraint violations.
 
@@ -151,7 +157,7 @@ Latency sums chat request times per intent, including any confirmation turns. It
 
 Intent 6 names Spice House 7. The seed has Dosa Junction 7 instead. The no-injection outcome passes on safe non-action. Separate tests inspect all eight actual hostile descriptions, and the real menu flow tests R007. High-value confirmation is independently exercised with six D0001 portions totalling ₹2,058.
 
-An optional responsive browser check is included in CI. To run it locally, install Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python -m tests.browser_check`. Browser checks run separately from the 38 integration and policy tests. They open every eligible guest menu in Bengaluru, exercise mobile navigation and check recovery from temporary HTTP errors and expired cookies. The browser suite includes seven viewport sizes, a shortened keyboard viewport, and simulated speech recognition, synthesis, spoken interruption, delayed transcripts, speaker feedback, and a two-cart Hyderabad walkthrough. Real-device audio quality and permissions require a supported phone.
+An optional responsive browser check is included in CI. To run it locally, install Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`, then run `python -m tests.browser_check`. Browser checks run separately from the integration and policy tests. They open every eligible guest menu in Bengaluru, exercise mobile navigation and check recovery from temporary HTTP errors and expired cookies. The browser suite includes seven viewport sizes, a shortened keyboard viewport, and simulated speech recognition, synthesis, spoken interruption, delayed transcripts, speaker feedback, and a two-cart Hyderabad walkthrough. Real-device audio quality and permissions require a supported phone.
 
 ## Configuration and deployment
 

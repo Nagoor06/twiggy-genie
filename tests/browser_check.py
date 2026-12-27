@@ -141,7 +141,7 @@ def check_voice(browser, url):
 
     def finish():
         expect(state).to_have_text("Speaking",timeout=12000)
-        assert page.evaluate("reading !== null && listening !== null")
+        assert page.evaluate("reading !== null && listening === null")
         page.evaluate("readDone()")
         listening()
 
@@ -405,6 +405,8 @@ def check_interrupt_and_carts(browser,url):
         page.evaluate("words=>window.say(words)",words)
         expect(state, f"Voice command should be accepted: {words}").to_have_text("Speaking",timeout=20000)
         expect(page.locator(".reply").last).to_contain_text(expected)
+    expect(state).to_have_text("Listening")
+    page.evaluate("say('enable interruptions')")
     say("show me the restaurant","Bengaluru")
     expect(page.locator("#interrupt")).to_have_count(0)
     expect(page.locator("#voice-hint")).to_have_text("Speak a new command to interrupt")
@@ -475,22 +477,26 @@ def check_playback_feedback(browser,url):
     state=page.locator("#voice-state")
     page.locator("#mic").click()
     expect(state).to_have_text("Listening")
-    page.evaluate("say('Show me options')")
-    expect(state).to_have_text("Speaking",timeout=12000)
-    # Some engines report no speechstart and deliver the final after synthesis.
+    # Save the browser callbacks before the command. The mic must be
+    # completely detached during synthesis, including both checkout steps.
     page.evaluate("""() => {
         const callback=listening.onresult, ended=listening.onend;
-        const result=[{transcript:reading.text,confidence:.99}];
-        result.isFinal=true;
-        window.deliverLate=()=>{callback({results:[result]});ended();};
-        readDone();
+        window.deliverLate=()=>{
+            const result=[{transcript:"clear my cart",confidence:.99}];
+            result.isFinal=true;
+            callback({results:[result]});ended();
+        };
+        say("Show me options");
     }""")
+    expect(state).to_have_text("Speaking",timeout=12000)
+    assert page.evaluate("reading !== null && listening === null")
+    page.evaluate("deliverLate();readDone()")
     expect(state).to_have_text("Listening")
     page.evaluate("deliverLate()")
     page.evaluate("say('the second one')")
     expect(state).to_have_text("Speaking",timeout=12000)
     expect(page.locator(".receipt")).to_have_count(1)
-    page.evaluate("say(reading.text)")
+    page.evaluate("deliverLate()")
     assert page.evaluate("reading !== null && listening === null")
     page.evaluate("readDone()")
     expect(state).to_have_text("Listening")
@@ -524,13 +530,14 @@ def check_chat_shortcuts_and_checkout(browser,url):
             turn("Set budget to 5000","Budget set")
             page.evaluate("readDone()")
         turn("Order 10 masala dosas" if high else "Order a dosa","Two checks required")
-        # Approval during playback never advances checkout, even on a finalized transcript.
-        page.evaluate("say('yes')")
-        page.wait_for_function("() => listening !== null")
+        assert page.evaluate("listening === null && reading !== null")
         assert page.request.get(url.rstrip("/")+"/api/orders").json()==[]
         expect(page.locator(".reply")).to_have_count(2 if high else 1)
         page.evaluate("readDone()")
-        turn("Yes","Final check")
+        turn("Yes, continue","Final check")
+        assert page.evaluate("listening === null && reading !== null")
+        page.evaluate("readDone()")
+        turn("Repeat that","Final check")
         assert page.request.get(url.rstrip("/")+"/api/orders").json()==[]
         assert "Final check" in page.evaluate("reading.text")
         page.evaluate("readDone()")

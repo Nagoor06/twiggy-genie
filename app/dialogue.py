@@ -2,21 +2,23 @@
 import re
 
 from .catalog import RESTAURANTS
+from .conversation import Phase
 
 
 def prompt(text, *actions, kind="clarify"):
     return {"kind": kind, "text": text, "suggestions": list(actions)}
 
 
-def budget_reply(state, cart, dish, qty, replacing=False, uncertain=False):
+def budget_reply(flow, cart, dish, qty, replacing=False, uncertain=False):
+    state = flow.data
     cap = min(cart["budget"], state["rules"].get("max_total", cart["budget"]))
     other = 0 if replacing else cart["total"] - dish["subtotal"]
     amount = other + qty * dish["price"]
     if amount <= cap:
         return None
     maximum = max(0, (cap - other) // dish["price"])
-    state["quantity"] = dish["id"]
-    state["quote"] = {"total": amount, "qty": qty, "cap": cap, "replacing": replacing}
+    flow.enter(Phase.QUANTITY, quantity=dish["id"], proposal=state.get("proposal") if replacing else None,
+               quote={"total": amount, "qty": qty, "cap": cap, "replacing": replacing})
     heard = f"I heard {qty} portions. " if uncertain else ""
     fit = f"You can fit {maximum} at this price." if maximum else "This choice is over the limit."
     return prompt(f"{heard}{qty} × {dish['name']} would bring the total to ₹{amount:,}, "

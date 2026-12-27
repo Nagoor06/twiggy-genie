@@ -3,7 +3,7 @@ const test=require("node:test"), assert=require("node:assert/strict"), vm=requir
 const fs=require("node:fs");
 const source=fs.readFileSync("app/static/voice.js","utf8");
 
-function setup(){
+function setup({silentStart=false}={}){
   const elements=new Map(), sent=[], notifications=[];
   let reading=null, listening=null, busy=false, nextId=0, now=1000, starts=0;
   const timers=new Map();
@@ -16,7 +16,7 @@ function setup(){
     return elements.get(id);
   },addEventListener(){}};
   const window={addEventListener(){},SpeechRecognition:class{
-    start(){assert.equal(listening,null,"two live recognizers");listening=this;starts++;this.onstart();}
+    start(){assert.equal(listening,null,"two live recognizers");listening=this;starts++;if(!silentStart)this.onstart();}
     abort(){if(listening===this)listening=null;}
   },speechSynthesis:{speak(u){assert.equal(reading,null,"two spoken replies");reading=u;},cancel(){reading=null;}}};
   const context=vm.createContext({document,window,SpeechSynthesisUtterance:class{constructor(text){this.text=text;}},
@@ -42,7 +42,8 @@ function setup(){
     tick(100);
   }
   const cart={items:[{name:"Masala Dosa",quantity:1}],restaurant:{name:"Tiffin Express"},total:250,address:"City centre",city:"Bengaluru"};
-  return {voice,cart,sent,notifications,tick,say,starts:()=>starts,
+  return {voice,cart,sent,notifications,tick,say,starts:()=>starts,synth:window.speechSynthesis,
+    hint:()=>document.querySelector("#voice-hint").textContent,
     reading:()=>reading,listening:()=>listening,state:()=>document.querySelector("#voice-state").textContent,
     mic:()=>document.querySelector("#mic").onclick(),
     reply(result){busy=false;voice.reply(result);tick();},
@@ -52,7 +53,7 @@ function setup(){
 }
 
 test("silence, filler, interim and low-confidence results never interrupt; a distinct command does",()=>{
-  const v=setup();v.mic();v.say("Show options");
+  const v=setup();v.mic();v.say("enable interruptions");v.say("Show options");
   v.reply({kind:"options",text:"Choose by name or number",portions:1,options:[{name:"Dosa",price:100}]});
   const first=v.reading();
   assert.ok(first&&v.listening());
@@ -69,16 +70,16 @@ test("silence, filler, interim and low-confidence results never interrupt; a dis
 });
 
 test("both approvals are forwarded only after their respective spoken summaries",()=>{
-  const v=setup();v.mic();v.say("Order dosa");
+  const v=setup();v.mic();v.say("enable interruptions");v.say("Order dosa");
   v.reply({kind:"preview",text:"Order preview",cart:v.cart,confirmations:2});
-  // An early yes and an echo do not create an extra turn.
-  v.say("yes");
+  // Even with interruptions enabled, there is no live mic for an early approval.
+  assert.equal(v.listening(),null);
   assert.deepEqual(v.sent,["Order dosa"]);
   v.finish();
   v.say("yes");
   v.reply({kind:"reconfirm",text:"Final check",second:true,total:250,cart:v.cart});
   assert.match(v.reading().text,/Final check.*250 rupees/);
-  v.say("yes please",false); // no carry-over across end of playback
+  assert.equal(v.listening(),null);
   v.finish();
   v.say("yes",true,.4); // low confidence
   assert.deepEqual(v.sent,["Order dosa","yes"]);
@@ -92,7 +93,7 @@ test("both approvals are forwarded only after their respective spoken summaries"
 });
 
 test("normal playback gets a fresh recognizer, conflict falls back and network restarts",()=>{
-  const v=setup();v.mic();v.say("hello");
+  const v=setup();v.mic();v.say("enable interruptions");v.say("hello");
   v.reply({kind:"clarify",text:"What would you like?"});
   const count=v.starts();v.finish();
   assert.equal(v.starts(),count+1,"start exactly one fresh mic after playback");
@@ -114,7 +115,7 @@ function finalResult(transcript){
 
 test("playback callbacks cannot send a partial, misheard or late reply, even without speechstart",()=>{
   for(const leave of ["end","error","mute","timeout"]){
-    const v=setup();v.mic();v.say("Show options");
+    const v=setup();v.mic();v.say("enable interruptions");v.say("Show options");
     v.reply({kind:"clarify",text:"Dosa, 100 rupees. Which would you like?"});
     const old=v.listening(), result=old.onresult, ended=old.onend, error=old.onerror;
     const line=v.reading().text;
@@ -136,10 +137,10 @@ test("playback callbacks cannot send a partial, misheard or late reply, even wit
   }
 });
 
-test("speaker leakage switches to listening between turns until a new session",()=>{
+test("speaker leakage switches to turn-taking and new sessions default to turn-taking",()=>{
   for(const echo of ["Here are the choices. One. Dosa, 100 rupees. Which would you like?",
                     "order one dosa for a hundred rupees"]){
-    const v=setup();v.mic();v.say("Show options");
+    const v=setup();v.mic();v.say("enable interruptions");v.say("Show options");
     v.reply({kind:"options",text:"Choose",portions:1,options:[{name:"Dosa",price:100}]});
     v.say(echo);
     assert.ok(v.reading());assert.equal(v.listening(),null);
@@ -154,7 +155,7 @@ test("speaker leakage switches to listening between turns until a new session",(
     v.reply({kind:"placed",text:"Placed"});v.finish();
     v.mic();v.mic();v.say("Show restaurants");
     v.reply({kind:"clarify",text:"Which city?"});
-    assert.ok(v.listening()&&v.reading());
+    assert.ok(v.reading());assert.equal(v.listening(),null);
   }
 });
 
@@ -172,7 +173,7 @@ test("a trailing fragment on the new mic is ignored, and stopping cancels the de
 
 test("a fresh command can repeat a full dish name or use the same words as a suggestion",()=>{
   for(const choice of ["Hyderabad Chicken Biryani Special","I would like one masala dosa","add one masala dosa","one"]){
-    const v=setup();v.mic();v.say("Show options");
+    const v=setup();v.mic();v.say("enable interruptions");v.say("Show options");
     v.reply({kind:"options",text:"Options",portions:1,options:[
       {name:"Masala Dosa",price:180},{name:"Hyderabad Chicken Biryani Special",price:290}]});
     v.finish();v.say(choice);
@@ -187,4 +188,41 @@ test("an old recognizer cannot dispatch duplicate turns after a final result",()
   const result=[{transcript:"confirm order",confidence:.99}];result.isFinal=true;
   callback({results:[result]});
   assert.deepEqual(v.sent,["hello"]);
+});
+
+test("default session never runs recognition over speech, including a delayed audio drain",()=>{
+  const v=setup();v.mic();v.say("Show options");
+  v.reply({kind:"options",text:"Options",portions:1,
+    options:["Dosa","Idli","Puri","Vada"].map(name=>({name,price:85})),
+    conversation:{state:"dishes",hint:"Choose a dish"}});
+  assert.match(v.reading().text,/4. Vada/);
+  assert.equal(v.listening(),null);
+  v.synth.speaking=true;v.finish();v.tick(300);
+  assert.equal(v.listening(),null);
+  v.synth.speaking=false;v.tick(250);
+  assert.equal(v.hint(),"Choose a dish");
+  v.tick(3200);v.say("would you like");
+  v.say("fourth one");assert.deepEqual(v.sent,["Show options","fourth one"]);
+});
+
+test("a temporary mic failure retries without replay, persistent failures stop cleanly",()=>{
+  for(const reason of ["audio-capture","network","aborted"]){
+    const v=setup();v.mic();v.say("order dosa");
+    v.reply({kind:"preview",text:"Preview",cart:v.cart});v.finish();
+    v.error(reason);assert.ok(v.listening());
+    v.say("yes");v.reply({kind:"voice_check",text:"Final",second:true,cart:v.cart});v.finish();
+    for(let n=0;n<4;n++){v.error(reason);v.tick(1000);}
+    assert.equal(v.listening(),null);
+    assert.equal(v.notifications.length,1);
+    assert.deepEqual(v.sent,["order dosa","yes"]);
+    v.mic();assert.ok(v.listening());
+  }
+});
+
+test("missing recognition start event recovers, and stop invalidates all pending retries",()=>{
+  const v=setup({silentStart:true});v.mic();
+  const stale=v.listening().onresult;
+  v.tick(8100);v.tick(300);assert.equal(v.starts(),2);
+  stale(finalResult("confirm order"));assert.deepEqual(v.sent,[]);
+  v.mic();v.tick(15000);assert.equal(v.starts(),2);assert.equal(v.listening(),null);
 });

@@ -42,8 +42,8 @@ def voice_affirmation(raw):
     text = re.sub(r"[,.;:!?]+", " ", text)
     text = " ".join(text.split())
     return bool(re.fullmatch(
-        r"(?:(?:(?:okay |ok )?yes|yeah|yep)(?: please| confirm| go ahead| (?:please )?place (?:it|(?:my |the |this )?order))?|"
-        r"(?:please )?(?:confirm(?: (?:my |the |this )?order| total)?|"
+        r"(?:(?:(?:okay |ok )?yes|yeah|yep)(?: please| confirm(?: (?:the |my )?(?:order|total))?| go ahead| (?:please )?place (?:it|(?:my |the |this )?order))?|"
+        r"(?:please )?(?:confirm(?: (?:my |the |this )?(?:order|total))?|"
         r"place (?:it|(?:my |the |this )?order)|go ahead(?: and place (?:it|(?:my |the |this )?order))?|"
         r"proceed(?: with (?:the |my |this )?order)?)(?: please)?)", text))
 

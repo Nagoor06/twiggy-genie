@@ -1,6 +1,7 @@
 "use strict";
 
-// Speech recognition runs alongside spoken replies on browsers that support it.
+// The server owns the conversation. This controller owns audio turn-taking.
+// Interruptions are opt-in per session and always disabled for checkout.
 // Only a new, final, command-like transcript can interrupt playback. Sound
 // amplitude, interim captions, and empty recognition sessions never send a turn.
 function createVoice({send, busy, notify, ready}) {
@@ -10,9 +11,9 @@ function createVoice({send, busy, notify, ready}) {
   const Recognition=window.SpeechRecognition || window.webkitSpeechRecognition;
   const synth=window.speechSynthesis;
   let active=false, speaker=false, audioChosen=false, recognizer=null, speech=null;
-  let restart, idle, speechTimer, started=0, failures=0, networkFailures=0;
-  let playbackRecognition=true, pending="", checkout=false, echoText="", micReadyAt=0;
-  const outputTailMs=220, echoWindowMs=2200;
+  let restart, idle, speechTimer, startTimer, started=0, failures=0, retries=0, drainChecks=0;
+  let playbackRecognition=false, pending="", checkout=false, echoText="", micReadyAt=0;
+  const outputTailMs=220, echoWindowMs=4500;
 
   const words=text=>text.toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
   const echoWords=text=>words(text).replace(/\b[1-9]\b/g,n=>["","one","two","three","four","five","six","seven","eight","nine"][Number(n)]);
@@ -29,7 +30,10 @@ function createVoice({send, busy, notify, ready}) {
     if(!speech){
       // On a fresh mic only the tail of the audio could still be audible.
       // Repeating an option or ordering a dish by its full name is expected.
-      if(tokens.length<2 || shortCommand.test(normalized) || command.test(normalized))return false;
+      if(tokens.length<2 || shortCommand.test(normalized))return false;
+      if(tokens.length>=3 && (" "+said+" ").includes(" "+normalized+" ") &&
+        (said.endsWith(normalized) || checkout) && !(tokens.length===3 && command.test(normalized)))return true;
+      if(command.test(normalized))return false;
       if((" "+said).endsWith(" "+normalized))return true;
       if(tokens.length<4 || !said.endsWith(" "+tokens.slice(-2).join(" ")))return false;
     }
@@ -71,11 +75,13 @@ function createVoice({send, busy, notify, ready}) {
     pause();
     speech.onend=speech.onerror=null;
     speech=null;
+    drainChecks=0;
     micReadyAt=performance.now()+outputTailMs;
     if(cancel)synth.cancel();
   }
   function pause(){
     clearTimeout(restart);
+    clearTimeout(startTimer);
     const old=recognizer;
     recognizer=null;
     if(old){
@@ -99,16 +105,25 @@ function createVoice({send, busy, notify, ready}) {
     clearTimeout(idle);
     idle=setTimeout(()=>stop("Voice stopped after 90 seconds of inactivity."),90000);
   }
+  function canListen(){
+    return active && !busy() && !recognizer && (!speech || (playbackRecognition && !checkout));
+  }
   function resume(delay=0){
     clearTimeout(restart);
-    if(!active||busy()||recognizer||(speech&&!playbackRecognition))return;
+    if(!canListen())return;
     if(document.hidden||document.querySelector("dialog[open]"))return stop();
     if(!speech)show("Getting ready","wait");
     restart=setTimeout(listen,speech?delay:Math.max(delay,micReadyAt-performance.now()));
   }
   function listen(){
-    if(!active||busy()||recognizer||(speech&&!playbackRecognition))return;
+    if(!canListen())return;
     if(document.hidden||document.querySelector("dialog[open]"))return stop();
+    // Some speech engines fire "end" with audio still in the output queue.
+    if(!speech && (synth?.speaking || synth?.pending)){
+      if(++drainChecks>20)return stop("Audio is still playing. Tap the mic to restart.");
+      micReadyAt=performance.now()+outputTailMs;
+      return resume();
+    }
     let rec;
     try{
       rec=new Recognition();
@@ -120,11 +135,13 @@ function createVoice({send, busy, notify, ready}) {
       started=performance.now();
       rec.onstart=()=>{
         if(rec!==recognizer)return;
+        clearTimeout(startTimer);
         if(speech)playbackStatus();
         else show("Listening","listen");
       };
       rec.onresult=event=>{
         if(rec!==recognizer||!active||busy())return;
+        clearTimeout(startTimer);
         const results=Array.from(event.results);
         const phrase=results.map(item=>item[0].transcript).join(" ").trim();
         const normalized=words(phrase);
@@ -136,7 +153,7 @@ function createVoice({send, busy, notify, ready}) {
         const uncertain=typeof confidence==="number"&&confidence>0&&confidence<.6;
         // Never treat Genie's speech as a user instruction. For barge-in, a
         // distinct actionable final transcript is required, not just a sound.
-        if((during||performance.now()<micReadyAt+echoWindowMs)&&isEcho(normalized)){
+        if((during||performance.now()<micReadyAt+echoWindowMs||echoWords(normalized)===echoText)&&isEcho(normalized)){
           // Once the speakers leak back into this mic, take turns for the
           // rest of this session. Do not keep reopening it over every reply.
           if(normalized.includes(" ") && (final || normalized.split(" ").length>=4)){
@@ -157,13 +174,19 @@ function createVoice({send, busy, notify, ready}) {
           if(!during)show("Listening","listen",phrase);
           return;
         }
+        if(!during && !uncertain && /^(enable|disable) (?:voice )?interruptions$/.test(normalized)){
+          playbackRecognition=normalized.startsWith("enable");
+          pause();armIdle();
+          notify(playbackRecognition?"Interruptions on for this session. Use headphones to prevent echo.":"Interruptions off.");
+          return resume();
+        }
         if(uncertain&&checkout&&approval.test(normalized)){
           show("Listening","listen","I didn't catch that. Please repeat your approval.");
           return;
         }
         pause();
         quiet();
-        failures=networkFailures=0;
+        failures=retries=0;
         armIdle();
         if(endVoice.test(normalized))return stop("Voice chat ended.");
         if(phrase.length>prompt.maxLength){
@@ -178,19 +201,17 @@ function createVoice({send, busy, notify, ready}) {
         if(rec!==recognizer||!active)return;
         const err=event.error;
         pause();
-        if(err==="no-speech"||err==="aborted"){
-          return resume(80);
-        }
-        if(speech&&(err==="audio-capture"||err==="network")){
-          // Some mobile engines cannot capture and synthesize at the same
-          // time. Finish this reply and automatically switch back to input.
+        if(speech && ["audio-capture","network","aborted","no-speech"].includes(err)){
           playbackRecognition=false;
           playbackStatus();
           return;
         }
-        if(err==="network"&&networkFailures++<2){
-          show("Reconnecting","wait","Retrying speech recognition…");
-          return resume(250*networkFailures);
+        if(err==="no-speech" && performance.now()-started>=900){
+          failures=retries=0;
+          return resume(100);
+        }
+        if(["network","audio-capture","aborted","no-speech"].includes(err) && retries<3){
+          return resume(250*(++retries));
         }
         const errors={
           "not-allowed":"Microphone access is off. Allow it or type instead.",
@@ -203,6 +224,7 @@ function createVoice({send, busy, notify, ready}) {
       };
       rec.onend=()=>{
         if(rec!==recognizer)return;
+        clearTimeout(startTimer);
         recognizer=null;
         failures=!rec.hadResult&&performance.now()-started<900?failures+1:0;
         if(speech&&failures>=3){
@@ -213,6 +235,10 @@ function createVoice({send, busy, notify, ready}) {
         if(failures>=8)return stop("Your browser paused voice recognition. Tap the mic to resume.");
         resume(failures?Math.min(800,80*failures):0);
       };
+      // Recover if the recognition service never acknowledges start().
+      startTimer=setTimeout(()=>{
+        if(rec===recognizer)rec.onerror({error:"network"});
+      },8000);
       rec.start();
     }catch{
       pause();
@@ -236,21 +262,18 @@ function createVoice({send, busy, notify, ready}) {
       if(active)stop("Connection interrupted. Check your cart and orders before trying again.");
       return;
     }
-    checkout=["preview","voice_check","reconfirm"].includes(result.kind);
-    pending=checkout?(result.kind==="reconfirm"||result.second||result.confirmation_step===2?
-      'Final check: say “yes” or “confirm total”':'First check: say “yes” or “confirm order”'):"";
-    if(!checkout&&result.suggestions?.length)pending="Try “"+result.suggestions[0]+"”";
-    if(result.kind==="switch")pending='Say “replace cart”, “keep both carts” or “keep cart”';
-    if(result.options?.length)pending="Say a dish name or number";
-    if(result.restaurants?.length)pending="Say a restaurant name or number";
+    const context=result.conversation;
+    checkout=context?["review","final"].includes(context.state):
+      ["preview","voice_check","reconfirm"].includes(result.kind);
+    pending=context?.hint || (result.suggestions?.length?"Try “"+result.suggestions[0]+"”":"");
     if(active)armIdle();
-    if(!speaker||!synth||document.hidden)return resume();
+    if(!speaker||!synth||document.hidden||typeof SpeechSynthesisUtterance==="undefined")return resume();
     pause();
     quiet();
     let line=result.text.replace(/₹([\d,]+)/g,"$1 rupees");
     if(result.kind==="switch")line=line.replace(/keep both carts/gi,"have separate baskets at both restaurants");
     if(result.options?.length){
-      const names=result.options.slice(0,3).map((d,i)=>(i+1)+". "+d.name+", "+(d.price*result.portions)+" rupees.");
+      const names=result.options.map((d,i)=>(i+1)+". "+d.name+", "+(d.price*result.portions)+" rupees.");
       const lead=result.kind==="over_budget"||result.kind==="unavailable"?
         result.text.split(" Nothing added")[0].replace(/₹([\d,]+)/g,"$1 rupees"):"Here are the choices.";
       line=lead+" "+names.join(" ")+" Which would you like?";
@@ -260,7 +283,7 @@ function createVoice({send, busy, notify, ready}) {
     if(checkout){
       const cart=result.cart||result.basket;
       // Do not synthesize the user's approval words into a listening mic.
-      if(result.kind==="reconfirm"||result.second||result.confirmation_step===2){
+      if(context?.state==="final"||result.kind==="reconfirm"||result.second||result.confirmation_step===2){
         line="Final check. Total "+(result.total??cart?.total)+" rupees. Shall I submit it?";
       }else if(cart?.items?.length){
         line=cart.items.map(d=>d.quantity+" "+d.name).join(", ")+" from "+cart.restaurant.name+
@@ -285,8 +308,8 @@ function createVoice({send, busy, notify, ready}) {
     speechTimer=setTimeout(()=>end(true),Math.min(45000,3000+line.length*95));
     try{
       synth.speak(utterance);
-      if(speech===utterance&&active&&playbackRecognition)listen();
-    }catch{utterance.onerror();}
+      if(speech===utterance&&canListen())listen();
+    }catch{end(true);}
   }
   mic.onclick=()=>{
     if(active)return stop("Voice chat ended.");
@@ -297,8 +320,8 @@ function createVoice({send, busy, notify, ready}) {
     quiet();
     if(!audioChosen)setSpeaker(true);
     active=true;
-    playbackRecognition=true;
-    failures=networkFailures=0;
+    playbackRecognition=false;
+    failures=retries=0;
     armIdle();
     show("Getting ready","wait");
     if(performance.now()<micReadyAt)resume();

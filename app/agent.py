@@ -5,7 +5,8 @@ import time
 from . import language as nlu
 from . import store, dialogue, matching
 from .catalog import DISHES, RESTAURANTS, RuleError, conflict
-from .commerce import HIGH_VALUE, change_preference, customer
+from .commerce import change_preference, customer
+from .conversation import Action, CHECKOUT, Conversation, LISTS, Phase
 from .protocol import connected, invoke
 
 
@@ -36,7 +37,8 @@ class Genie:
     def __init__(self, uid, session, emit):
         self.uid, self.session, self.emit = uid, session, emit
         self.profile = customer(uid)
-        self.state = store.chat_state(uid)
+        self.flow = Conversation(store.chat_state(uid))
+        self.state = self.flow.data
 
     async def call(self, name, **kwargs):
         await self.emit("tool", {"name": name})
@@ -48,50 +50,66 @@ class Genie:
         await self.emit("result", {"name": name, "summary": summary(name, data)})
         return data
 
-    async def preview(self, cart, prefix=""):
-        if not cart["items"]:
-            self.state.clear()
-            return message("cart", "Your cart is empty.", cart=cart)
-        snap = await self.call("preview_order", expected_revision=cart["revision"])
-        self.state["pending"] = snap["confirmation_id"]
-        self.state["second"] = False
-        self.state.pop("voice_stage", None)
-        self.state["preview_expiry"] = snap["expires_at"]
-        self.state["voice_required"] = self.voice_turn
-        self.state["revision"] = cart["revision"]
-        warning = (" I’ll ask for two confirmations." if self.voice_turn else
-                   " This needs two confirmations because it’s above ₹2,000." if snap["requires_second_confirmation"] else "")
+    def review_prompt(self, cart, prefix=""):
+        if self.flow.phase == Phase.FINAL:
+            if self.state["high"]:
+                return message("reconfirm", f"Final check: ₹{cart['total']:,}. Shall I place this order?",
+                               second=True, confirmation_step=2, total=cart["total"])
+            return message("voice_check", f"Final check: {show_cart(cart)} for ₹{cart['total']:,}. "
+                           "Shall I place this order?", second=True, confirmation_step=2, cart=cart)
+        warning = (" I’ll ask for two confirmations." if self.state["voice_required"] else
+                   " This needs two confirmations because it’s above ₹2,000." if self.state["high"] else "")
         return message("preview", f"{prefix}{show_cart(cart)} from {cart['restaurant']['name']} "
                        f"for ₹{cart['total']}. About {cart['eta_minutes']} min to "
                        f"{cart['address']}, {cart['city']}.{warning} Shall I place this order?", cart=cart,
-                       voice_checkout=self.voice_turn, confirmation_step=1)
+                       voice_checkout=self.state["voice_required"], confirmation_step=1)
 
-    async def consent(self, token):
-        if not token:
-            return question("What would you like me to preview before ordering?")
-        receipt = await self.call("place_order", confirmation_id=token,
-                                  confirm_high_value=self.state.pop("second", False))
+    async def preview(self, cart, prefix=""):
+        self.flow.enter(Phase.READY, revision=cart["revision"])
+        if not cart["items"]:
+            self.flow.reset()
+            return message("cart", "Your cart is empty.", cart=cart)
+        snap = await self.call("preview_order", expected_revision=cart["revision"])
+        self.flow.enter(Phase.REVIEW, pending=snap["confirmation_id"], expires=snap["expires_at"],
+                        voice_required=self.voice_turn, high=snap["requires_second_confirmation"])
+        return self.review_prompt(cart, prefix)
+
+    async def checkout(self, cart, action):
+        """Repetition reads the current check without extending or advancing it."""
+        state = self.state
+        if not cart["items"] or time.time() >= state["expires"]:
+            self.flow.reset()
+            return question("Your order preview expired. Review your cart to start again.")
+        if action != Action.APPROVE:
+            return self.review_prompt(cart)
+        first = self.flow.phase == Phase.REVIEW
+        voice = state["voice_required"] or self.voice_turn
+        if first and voice and not state["high"]:
+            self.flow.enter(Phase.FINAL, pending=state["pending"], expires=state["expires"],
+                            voice_required=True, high=False)
+            return self.review_prompt(cart)
+        token, high, expires = state["pending"], state["high"], state["expires"]
+        self.flow.enter(Phase.READY)
+        receipt = await self.call("place_order", confirmation_id=token, confirm_high_value=high and not first)
         if receipt["status"] == "RECONFIRM_REQUIRED":
-            self.state.update(pending=receipt["confirmation_id"], second=True)
-            return message("reconfirm", f"Final check: ₹{receipt['total']:,}. Shall I place this order?",
-                           second=True, confirmation_step=2)
-        self.state.clear()
+            self.flow.enter(Phase.FINAL, pending=receipt["confirmation_id"], expires=expires,
+                            voice_required=voice, high=True)
+            return self.review_prompt(cart)
         order = receipt["order"]
-        return message("placed", f"Order {order['order_id']} placed! I’ll keep you updated here.",
-                       order=order)
+        self.flow.reset()
+        self.flow.enter(Phase.TRACKING, order_id=order["order_id"])
+        return message("placed", f"Order {order['order_id']} placed! I’ll keep you updated here.", order=order)
 
     async def change(self, cart, did, qty, mode, replace=None, prefix=""):
         rules = self.state.get("rules", {})
         updated = await self.call("add_to_cart", dish_id=did, quantity=qty, mode=mode,
                                   replace_dish_id=replace, expected_revision=cart["revision"], **rules)
-        for key in ("quantity", "quote", "switch", "proposal", "options", "browse", "places", "breakfast"):
-            self.state.pop(key, None)
         return await self.preview(updated, prefix)
 
     def settings(self, patch):
         previous_rules = self.state.get("rules", {})
         quote = self.state.get("quote")
-        self.state.clear()
+        self.flow.reset()
         names = {"veg": "Vegetarian", "nonveg": "Non-vegetarian", "jain": "Jain", "eggetarian": "Eggetarian"}
         if patch:
             try:
@@ -108,6 +126,7 @@ class Genie:
                 self.state["rules"].setdefault("exclude_allergens", [])
                 if quote and not quote["replacing"] and quote["total"]<=self.profile.budget and len(cart.items)==1:
                     count = quote["qty"]
+                    self.flow.enter(Phase.CONFIRM_QUANTITY, quantity=cart.items[0].id, count=count)
                     return dialogue.prompt(f"{label} I kept your cart. Change {cart.items[0].name} to {count} portions?",
                                            f"Make it {count}","Keep cart",kind="profile")
             else:
@@ -126,17 +145,15 @@ class Genie:
             cap = min(cart["budget"], self.state["rules"].get("max_total", cart["budget"]))
             if (cart["restaurant"]["id"] != dish["restaurant_id"] or
                     cart["total"] + qty * dish["price"] > cap):
-                self.state["switch"] = [dish["id"], qty, cart["revision"]]
-                self.state["proposal"] = self.state["switch"]
                 other = cart.get("saved")
                 separate = cart["restaurant"]["id"] != dish["restaurant_id"]
                 price = qty*dish["price"]
                 if other and other["restaurant"]["id"] == dish["restaurant_id"]:
-                    self.state.pop("switch", None)
-                    self.state.pop("proposal", None)
+                    self.flow.enter(Phase.COMPARE)
                     return dialogue.prompt(f"You already have a cart at {dish['restaurant']}. Switch to it before adding {dish['name']}?",
                                            "Switch carts","Keep cart")
-                can_compare = separate and not other
+                can_compare = bool(separate and not other)
+                self.flow.enter(Phase.SWITCH, proposal=[dish["id"], qty, cart["revision"]], can_compare=can_compare)
                 return message("switch", f"{qty} × {dish['name']} from {dish['restaurant']} costs ₹{price:,}. "
                                f"Replace your ₹{cart['total']:,} cart from {cart['restaurant']['name']}" +
                                (" or keep both carts?" if can_compare else "?"),
@@ -145,157 +162,187 @@ class Genie:
             return dialogue.prompt("That restaurant has a saved cart. Switch to it first?", "Switch carts","Keep cart")
         return await self.change(cart, dish["id"], qty, "add")
 
+    def clarify(self, cart, repeat=False):
+        phase = self.flow.phase
+        if phase == Phase.SWITCH:
+            choices = "Replace your current cart or keep it?"
+            if self.state["can_compare"]:
+                choices = "Keep both carts, replace the current one or keep it unchanged?"
+            return message("switch", choices, can_compare=self.state["can_compare"])
+        if phase == Phase.BUDGET:
+            return dialogue.budget_followup(self.state, cart)
+        if phase == Phase.COMPARE:
+            return dialogue.prompt("Which cart should I review, the first or the second?",
+                                   "Review cart", "Switch carts")
+        if phase == Phase.CONFIRM_QUANTITY:
+            return dialogue.prompt(f"Change the quantity to {self.state['count']} portions?",
+                                   f"Make it {self.state['count']}", "Keep cart")
+        if phase in LISTS or phase == Phase.QUANTITY:
+            return dialogue.retry(self.state, cart)
+        if repeat and self.state.get("last_prompt"):
+            return question(self.state["last_prompt"])
+        if phase == Phase.ALTERNATIVES:
+            return dialogue.prompt("Would you like to see other dishes?", "Show options", "Review cart")
+        if cart["items"]:
+            return dialogue.prompt("Please review your cart before confirming an order.", "Review cart", "Show options")
+        return question("Please review a cart before confirming an order. What would you like to find?")
+
     async def turn(self, raw, *, voice=False):
         self.voice_turn = voice
-        text = nlu.conversation_text(raw, bool(self.state.get("switch")))
-        explicit_voice_yes = voice and nlu.voice_affirmation(raw)
-        if explicit_voice_yes and self.state.get("pending") and not self.state.get("switch"):
-            text = "yes"
-        if not explicit_voice_yes and text in nlu.YES | {"confirm total"} and text != nlu.normalize(raw):
-            text = "review order"
-        if self.state.pop("asking_budget", False) and re.fullmatch(r"(?:₹|rs\.? ?)?\d{1,6}(?: rupees)?|one thousand", text):
-            text = "set budget to " + text
-        if text in {"set budget", "change budget", "change my budget", "update budget", "update my budget", "make budget", "set my budget"}:
-            for key in ("pending","second","switch","proposal"):
-                self.state.pop(key, None)
-            self.state["asking_budget"] = True
-            return dialogue.budget_followup(self.state, await self.call("view_cart"))
-        if re.match(r"^(?:change (?:it|that) to|make (?:it|that)) (?:nonveg|vegetarian|veg) ",text):
-            text = re.sub(r"^(?:change (?:it|that) to|make (?:it|that)) ", "show ", text)
-        if text in {"no mind", "nevermind", "never mind", "leave it", "forget it", "no never mind"}:
-            for key in ("pending", "second", "quantity", "quote", "switch", "proposal", "options", "places", "browse", "breakfast", "offer_options"):
-                self.state.pop(key, None)
-            return dialogue.prompt("Okay, I left your cart unchanged.", "Review cart", "Show options", kind="kept")
-        text = re.sub(r"\b(?:break fast|brake fast|break first|break upon|breakfasts)\b", "breakfast", text)
-        if re.search(r"\b(add|show|view|review)\b", text):
-            text = re.sub(r"\b(my |the )?card$", "cart", text)
-        if text == "review cart":
-            text = "review order"
-        if text == "edit preferences":
-            return self.settings({})
-        patch = nlu.profile_command(text) if text not in {"change budget","change my budget"} else None
-        if patch is not None:
+        cart = await self.call("view_cart")
+        previous = self.flow.phase
+        changed = self.flow.bind(cart["revision"])
+        decision = self.flow.resolve(raw, voice)
+        action, text = decision.action, decision.text
+        phase = self.flow.phase
+        if changed and previous in CHECKOUT and (action in {Action.CLARIFY, Action.REPEAT} or
+                                                  (voice and nlu.voice_affirmation(raw))):
+            return question("Your cart changed. Review it again before confirming.")
+        if phase in CHECKOUT:
+            if action in {Action.APPROVE, Action.REPEAT, Action.CLARIFY}:
+                return await self.checkout(cart, action)
+            # A new request or edit always voids the previous approval.
+            self.flow.enter(Phase.READY)
+        if action in {Action.REPEAT, Action.CLARIFY}:
+            return self.clarify(cart, action == Action.REPEAT)
+        if action in {Action.KEEP, Action.DECLINE}:
+            self.flow.enter(Phase.READY)
+            if action == Action.KEEP:
+                return dialogue.prompt("Okay, I left your cart unchanged.", "Review cart", "Show options", kind="kept")
+            return message("declined", "I won’t place the order. You can still edit your cart.")
+        if action == Action.ASK_BUDGET:
+            self.flow.enter(Phase.BUDGET, quote=self.state.get("quote"))
+            return dialogue.budget_followup(self.state, cart)
+        if action == Action.SET_BUDGET:
+            patch = nlu.profile_command("set budget to " + text)
+            if not patch:
+                return question("Which budget between 1 and 100,000 rupees should I use?")
             return self.settings(patch)
-        switch = self.state.pop("switch", None)
-        proposal = self.state.get("proposal")
-        if text == "switch carts":
-            cart = await self.call("view_cart")
+        if action == Action.PROFILE:
+            return self.settings(nlu.profile_command(text) or {})
+        if action == Action.REVIEW:
+            return await self.preview(cart)
+        if action == Action.CLEAR:
+            self.flow.reset()
+            return await self.change(cart, "", 0, "clear")
+        if action == Action.SWITCH:
             if not cart.get("saved"):
-                self.state.pop("pending",None)
                 return dialogue.prompt("You have no second cart yet. Choose another restaurant to compare.", "Restaurants","Review cart")
             return await self.change(cart, "", 1, "activate_saved", prefix="Switched carts. ")
-        if text == "keep cart":
-            self.state.pop("quantity", None)
-            self.state.pop("quote", None)
-            self.state.pop("proposal", None)
-        if text in {"keep cart", "replace cart", "replace my cart", "switch restaurant", "keep both carts"}:
-            self.state.pop("pending", None)
-            self.state.pop("second", None)
-        if text == "keep cart" or (switch and text in nlu.NO):
-            return message("kept", "Your cart is unchanged. Want to review it or keep browsing?")
-        if switch and text in nlu.YES:
-            self.state["switch"] = switch
-            return message("switch", "Say “replace cart” to swap your items or “keep cart” to leave them as they are.")
-        if text in {"replace cart", "replace my cart", "switch restaurant", "keep both carts"}:
-            if not switch:
-                return message("kept", "Choose an alternative first. Your cart is unchanged.")
-            did, qty, revision = switch
-            cart = await self.call("view_cart")
-            if cart["revision"] != revision:
-                return message("kept", "Your cart changed. Review it before replacing anything.")
-            if text == "keep both carts":
+        if action in {Action.REPLACE, Action.BOTH}:
+            if action == Action.BOTH and not self.state["can_compare"]:
+                return self.clarify(cart)
+            did, qty, _ = self.state["proposal"]
+            if action == Action.BOTH:
                 return await self.change(cart, did, qty, "compare", prefix="Both carts saved. Reviewing ")
             return await self.change(cart, did, qty, "replace_cart")
-        voice_approval = explicit_voice_yes or (not voice and text in nlu.YES and self.state.get("voice_required"))
-        if voice_approval and self.state.get("pending"):
-            self.state["voice_required"] = True
-            # Both ordinary and high-value voice orders require two distinct user turns.
-            # The commerce preview remains revision-bound and single-use.
-            cart = await self.call("view_cart")
-            if (cart["revision"] != self.state.get("revision") or
-                    not cart["items"] or time.time() >= self.state.get("preview_expiry", 0)):
-                self.state.clear()
-                return question("Your order preview changed or expired. Say review order to start again.")
-            if not self.state.get("second") and not self.state.get("voice_stage"):
-                if cart["total"] > HIGH_VALUE:
-                    return await self.consent(self.state.pop("pending"))
-                self.state["voice_stage"] = 1
-                return message("voice_check", f"Final check: {show_cart(cart)} for ₹{cart['total']:,}. "
-                               "Shall I place this order?", second=True, confirmation_step=2, cart=cart)
-            text = "yes"
-        elif voice and text in nlu.YES and self.state.get("pending"):
-            # A normalization/fuzzy transformation must never authorize checkout.
-            return question("I didn’t hear a clear confirmation. Say yes or confirm order.")
-        elif explicit_voice_yes and not self.state.get("pending"):
-            # No pending review: explicit order commands start a preview; bare
-            # approval cannot create anything or replay a completed checkout.
-            if self.state.get("offer_options"):
-                text = "show options"
-            elif text != "preview order":
-                return question("Please review your cart before confirming an order.")
-        pending = self.state.pop("pending", None)
-        more = self.state.pop("offer_options", False)
-        if text in nlu.YES:
-            if more and not pending:
-                text = "show options"
-            else:
-                return await self.consent(pending)
-        self.state.pop("second", None)
-        self.state.pop("voice_stage", None)
-        self.state.pop("voice_required", None)
-        if text in nlu.NO:
-            return message("declined", "I won’t place the order. You can still edit your cart.")
-        order_id = re.search(r"\bTG-[0-9a-f]{12}\b", raw, re.I)
-        if re.search(r"\b(track|status|where is|where’s|cancel (?:my |the |last )?order|cancel tg)\b", text):
-            order = await self.call("track_order", order_id=order_id[0] if order_id else None)
-            if text.startswith("cancel"):
+        if action in {Action.TRACK, Action.CANCEL_ORDER}:
+            order_id = re.search(r"\bTG-[0-9a-f]{12}\b", raw, re.I)
+            requested = order_id[0] if order_id else self.state.get("order_id")
+            order = await self.call("track_order", order_id=requested)
+            if action == Action.CANCEL_ORDER:
                 order = await self.call("cancel_order", order_id=order["order_id"])
+            self.flow.enter(Phase.TRACKING, order_id=order["order_id"])
             return message("tracking", f"{order['order_id']} · {order['status'].replace('_',' ').title()}.", order=order)
-        cart = await self.call("view_cart")
-        items = cart["items"]
-        if self.state.get("revision") != cart["revision"]:
-            self.state.clear()
-        if text in {"preview", "checkout", "preview order", "review order", "show cart",
-                    "view cart", "place order", "order now", "show my cart"}:
-            for key in ("quantity", "quote", "proposal", "places", "options", "browse"):
-                self.state.pop(key,None)
-            return await self.preview(cart)
-        if text in {"empty cart", "clear cart", "clear my cart", "delete my cart", "empty my cart", "delete cart", "start over", "remove all"}:
-            self.state.clear()
-            return await self.change(cart, "", 0, "clear")
-        self.state.setdefault("rules", {"exclude_allergens": []})
-        self.state["revision"] = cart["revision"]
-        early = dialogue.early_reply(text, self.state, cart)
-        if early:
-            return early
-        if text in {"compare carts","both carts","show both carts","my carts"}:
+        if action == Action.COMPARE:
             if cart.get("saved"):
-                second = cart["saved"]
+                self.flow.enter(Phase.COMPARE)
                 def describe(c):
                     return f"{c['restaurant']['name']} · ₹{c['total']:,} · {c['eta_minutes']} min" if c["items"] else "Empty"
-                return dialogue.prompt(f"Active: {describe(cart)}. Other: {describe(second)}. Which cart would you like to review?",
+                return dialogue.prompt(f"First (active): {describe(cart)}. Second: {describe(cart['saved'])}. Which cart would you like to review?",
                                        "Review cart","Switch carts")
             return dialogue.prompt("Choose an item from a different restaurant and tap Keep both carts to compare.",
                                    "Show restaurants","Review cart")
+        if action == Action.NEXT:
+            return await self.page(cart, text)
+        if action == Action.REFINE:
+            if phase == Phase.RESTAURANTS:
+                return await self.request(cart, raw, "show restaurants " + text, refine=True)
+            page = self.state.get("browse")
+            if not page:
+                return self.clarify(cart)
+            rest, rules = nlu.limits(text, self.state["rules"])
+            prefs = dict(page["prefs"])
+            for key in ("min_spice", "max_spice"):
+                if "spicy" in rest or "mild" in rest:
+                    prefs.pop(key, None)
+            prefs.update(nlu.preferences(rest))
+            self.flow.enter(Phase.READY, rules=rules, breakfast=prefs.get("breakfast", False))
+            return await self.select(cart, prefs, page["qty"], None, True, False, page["sort"])
+        if action == Action.ACCEPT_QUANTITY:
+            return await self.resize(cart, str(self.state["count"]))
+        if action == Action.PICK_DISH:
+            options = self.state["options"]
+            if decision.index >= len(options):
+                return self.clarify(cart)
+            return await self.choose(cart, options[decision.index], self.state["option_qty"])
+        if action == Action.PICK_SHOP:
+            places = self.state["places"]
+            if decision.index >= len(places):
+                return self.clarify(cart)
+            text = "show menu " + RESTAURANTS[places[decision.index]].name.lower()
+        if action == Action.ALTERNATIVES:
+            text = "show options"
+        if action == Action.RESIZE:
+            return await self.resize(cart, text)
+        return await self.request(cart, raw, text)
+
+    async def page(self, cart, text):
         if text == "cheaper options":
             text = "cheapest first"
-            self.state.pop("proposal",None)
-            self.state.pop("quantity",None)
-            self.state.pop("quote",None)
-        browsing_more = text in {"show more", "show more options", "more options", "next", "more", "next page"}
-        if browsing_more or text in {"cheapest first", "fastest first"}:
-            if self.state.get("places") and self.state.get("shops"):
-                shops = self.state["shops"]
-                offset = self.state.get("shop_offset",0) if browsing_more else 0
-                if not browsing_more:
-                    field = "min_price" if text=="cheapest first" else "eta_minutes"
-                    shops = sorted(shops,key=lambda r:r[field])
-                return self.restaurant_page(shops,offset)
-            page = self.state.get("browse", {})
-            self.state.pop("options", None)
-            return await self.select(cart, page.get("prefs", {}), page.get("qty", 1), None, True,
-                                     False, page.get("sort", "") if browsing_more else text,
-                                     page.get("offset", 0) if browsing_more else 0)
+        more = text not in {"cheapest first", "fastest first"}
+        if self.flow.phase == Phase.RESTAURANTS:
+            shops = self.state.get("shops", [])
+            if not shops:
+                return self.clarify(cart)
+            if more:
+                return self.restaurant_page(shops, self.state["shop_offset"])
+            field = "min_price" if text == "cheapest first" else "eta_minutes"
+            return self.restaurant_page(sorted(shops, key=lambda r:r[field]))
+        page = self.state.get("browse") or {}
+        if more and not page:
+            return dialogue.prompt("That’s the end of this list. Choose a dish or start another search.",
+                                   "Show options", "Show restaurants")
+        return await self.select(cart, page.get("prefs", {}), page.get("qty", 1), None, True,
+                                 False, page.get("sort", "") if more else text,
+                                 page.get("offset", 0) if more else 0)
+
+    async def resize(self, cart, text):
+        qty, uncertain = matching.edit_quantity(text, True)
+        if not 1 <= qty <= 99:
+            return question("How many portions would you like, from 1 to 99?")
+        target = next((d for d in cart["items"] if d["id"] == self.state["quantity"]), None)
+        if self.state.get("proposal"):
+            return await self.resize_proposal(cart, self.state["proposal"], qty, uncertain)
+        if not target:
+            self.flow.enter(Phase.READY)
+            return question("Which dish should I change?")
+        return await self.resize_item(cart, target, qty, uncertain)
+
+    async def resize_proposal(self, cart, proposal, qty, uncertain):
+        selected = DISHES[proposal[0]]
+        option = dict(selected.model_dump(), restaurant=RESTAURANTS[selected.restaurant_id].name)
+        warning = dialogue.budget_reply(self.flow, cart, option, qty, replacing=True, uncertain=uncertain)
+        return warning or await self.choose(cart, option, qty)
+
+    async def resize_item(self, cart, target, qty, uncertain):
+        warning = dialogue.budget_reply(self.flow, cart, target, qty, uncertain=uncertain)
+        if warning:
+            return warning
+        if uncertain:
+            self.flow.enter(Phase.CONFIRM_QUANTITY, quantity=target["id"], count=qty)
+            return dialogue.prompt(f"Did you mean {qty} portions of {target['name']}? "
+                                   f"That would be ₹{qty*target['price']:,} for this item.",
+                                   f"Make it {qty}", "Keep cart")
+        return await self.change(cart, target["id"], qty, "set")
+
+    async def request(self, cart, raw, text, refine=False):
+        """Resolve a new request against the catalogue after contextual routing."""
+        items = cart["items"]
+        early = dialogue.early_reply(text, self.state, cart)
+        if early:
+            return early
+        proposal = self.state.get("proposal")
         rest, rules = nlu.limits(text, self.state.get("rules", {}))
         self.state.update(rules=rules, revision=cart["revision"])
         places = self.state.get("places", [])
@@ -303,10 +350,14 @@ class Genie:
         breakfast = bool(re.search(r"\b(breakfast|tiffin|morning meal|nashta)\b", rest))
         other = bool(re.search(r"\b(?:other|different|another) (?:places?|restaurants?)\b", rest))
         if re.search(r"\b(restaurants|places to eat|nearby places|open places|restaurants near me)\b", rest) or other:
-            filters = nlu.preferences(rest)
+            filters = dict(self.state.get("shop_filters", {})) if refine else {}
+            if "spicy" in rest or "mild" in rest:
+                filters.pop("max_spice", None)
+                filters.pop("min_spice", None)
+            filters.update(nlu.preferences(rest))
             if breakfast or (other and self.state.get("breakfast")):
                 filters["breakfast"] = True
-            self.state["breakfast"] = filters.get("breakfast", False)
+            self.flow.enter(Phase.READY, breakfast=filters.get("breakfast", False), shop_filters=filters)
             results = await self.call("search_restaurants", **filters,
                                       **{k:v for k,v in rules.items() if k != "max_total"},
                                       max_price=min(self.profile.budget,rules.get("max_total", self.profile.budget)))
@@ -315,10 +366,7 @@ class Genie:
                      if not (other and cart["restaurant"] and r["id"] == cart["restaurant"]["id"])]
             if not shops:
                 return message("no_options", "No restaurants matched. Check your filters or try a different city.")
-            for key in ("options", "browse", "quantity", "quote", "proposal"):
-                self.state.pop(key, None)
             return self.restaurant_page(shops)
-        position = matching.ordinal(rest)
         # Separate an explicit source from any requested food. A name such as
         # Biryani Hub must never silently add biryani from a different kitchen.
         origin = re.fullmatch(r"(.*?)\b(?:from|at) (.+)", rest)
@@ -329,24 +377,14 @@ class Genie:
         if origin and not restaurants and not nlu.preferences(rest).get("query"):
             return dialogue.prompt(f"I couldn’t match that restaurant in {self.profile.city}. Which menu should I open?",
                                    "Show restaurants","Review cart")
-        if places and position is not None:
-            if position >= len(places):
-                return dialogue.retry(self.state, cart)
-            restaurants = [places[position]]
         if len(restaurants)>1:
-            self.state.pop("options",None)
-            self.state["places"] = restaurants
-            self.state.pop("shops", None)
+            self.flow.enter(Phase.RESTAURANTS, places=restaurants, breakfast=self.state.get("breakfast", False))
             return dialogue.retry(self.state,cart)
         if restaurants:
             requested = origin[1].strip() if origin else ""
             words, _ = matching.dish_terms(requested)
             rest = "show menu " + restaurants[0].lower() + (" " + " ".join(words) if words else "")
             breakfast = self.state.get("breakfast", False)
-        elif options and position is not None:
-            if position >= len(options):
-                return dialogue.retry(self.state,cart)
-            return await self.choose(cart, options[position], self.state.get("option_qty",1))
         if re.search(r"\b(usual|reorder|same as last time|order again)\b", text):
             if items:
                 return question("Your cart already has food. Would you like to clear it first?")
@@ -376,12 +414,7 @@ class Genie:
             return question("How many portions would you like, from 1 to 99?")
         # Revisions protect both a pending restaurant change and a follow-up quote.
         if proposal and spoken_qty and proposal[2] == cart["revision"]:
-            selected = DISHES[proposal[0]]
-            option = dict(selected.model_dump(), restaurant=RESTAURANTS[selected.restaurant_id].name)
-            warning = dialogue.budget_reply(self.state, cart, option, spoken_qty, replacing=True, uncertain=homophone)
-            if warning:
-                return warning
-            return await self.choose(cart,option,spoken_qty)
+            return await self.resize_proposal(cart, proposal, spoken_qty, homophone)
         qty = spoken_qty or nlu.quantity(rest)
         swap = bool(re.search(r"\b(swap|replace|switch|instead|less spicy|milder|more spicy|spicier)\b", rest))
         remove = rest.startswith(("remove ", "delete ", "drop "))
@@ -405,19 +438,11 @@ class Genie:
             if remove:
                 return await self.change(cart, target["id"], 0, "set")
             if resize and qty and not swap:
-                warning = dialogue.budget_reply(self.state, cart, target, qty, uncertain=homophone)
-                if warning:
-                    return warning
-                if homophone:
-                    self.state["quantity"] = target["id"]
-                    return dialogue.prompt(f"Did you mean {qty} portions of {target['name']}? "
-                                           f"That would be ₹{qty*target['price']:,} for this item.",
-                                           f"Make it {qty}", "Keep cart")
-                return await self.change(cart, target["id"], qty, "set")
+                return await self.resize_item(cart, target, qty, homophone)
             if swap:
                 rest = re.split(r"\b(?:for|with|to)\b", rest)[-1]
         if resize and not swap and not qty:
-            self.state["quantity"] = target["id"]
+            self.flow.enter(Phase.QUANTITY, quantity=target["id"])
             return dialogue.prompt(f"How many portions of {target['name']} would you like?", "Make it 2", "Make it 3", "Keep cart")
         qty = qty or (target["quantity"] if target else 1)
         prefs = nlu.preferences(rest)
@@ -458,24 +483,26 @@ class Genie:
             prefs = await nlu.interpret(raw)
             if not prefs:
                 return dialogue.retry(self.state, cart)
-        for key in ("options","places","browse","quantity","quote","proposal"):
-            self.state.pop(key,None)
-        self.state["breakfast"]=breakfast
+        self.flow.enter(Phase.READY, breakfast=breakfast)
         return await self.select(cart, prefs, qty, target, browse, surprise, rest, guessed=fuzzy)
 
     def restaurant_page(self, shops, offset=0):
-        offset = offset if offset < len(shops) else 0
+        if offset >= len(shops):
+            return dialogue.prompt("That’s the last page of restaurants. Pick one from this page or change the sort order.",
+                                   "Cheapest first", "Fastest first", "Show restaurants")
         current = shops[offset:offset+3]
-        self.state.update(places=[r["id"] for r in current], shops=shops, shop_offset=offset+len(current))
+        self.flow.enter(Phase.RESTAURANTS, places=[r["id"] for r in current], shops=shops,
+                        shop_offset=offset+len(current), breakfast=self.state.get("breakfast", False),
+                        shop_filters=self.state.get("shop_filters", {}))
         label = "breakfast places" if self.state.get("breakfast") else "restaurants"
         lead = (f"I found {len(shops)} open {label} in {self.profile.city}." if not offset else
                 f"More {label} in {self.profile.city}.")
         return message("restaurants", lead+" Choose a restaurant by name or number.",
                        restaurants=shops[offset:], more=offset+len(current)<len(shops))
 
-    def show_choices(self, options, qty, lead, more=False):
-        self.state.update(options=options,option_qty=qty)
-        self.state.pop("places", None)
+    def show_choices(self, options, qty, lead, more=False, page=None):
+        self.flow.enter(Phase.DISHES, options=options, option_qty=qty, browse=page,
+                        breakfast=self.state.get("breakfast", False))
         return message("options", lead, options=options, portions=qty, more=more,
                        limit=min(self.profile.budget,self.state["rules"].get("max_total",self.profile.budget)))
 
@@ -532,9 +559,10 @@ class Genie:
                     options.append({**d, "restaurant": r["name"]})
                     seen.add(base)
             if offset >= len(options):
-                offset = 0
+                return dialogue.prompt("That’s the last page of dishes. Choose from this page or try another menu.",
+                                       "Cheapest first", "Fastest first", "Show restaurants")
             visible = options[offset:offset+4]
-            self.state["browse"] = dict(prefs=prefs, qty=qty, sort=text, offset=offset+len(visible))
+            page = dict(prefs=prefs, qty=qty, sort=text, offset=offset+len(visible))
             rid = prefs.get("query")
             if rid in RESTAURANTS:
                 lead = f"Here’s the menu at {RESTAURANTS[rid].name}."
@@ -546,7 +574,7 @@ class Genie:
                 lead = f"Here are my picks in {self.profile.city}."
             if cart["items"]:
                 lead += " Your cart is unchanged."
-            return self.show_choices(visible, qty, lead+" Choose by name or number.", offset+len(visible)<len(options))
+            return self.show_choices(visible, qty, lead+" Choose by name or number.", offset+len(visible)<len(options), page=page)
         r, d = candidates[0]
         menu = await self.call("get_menu", restaurant_id=r["id"])
         if not menu["restaurant"]["is_open"] or not any(x["id"] == d["id"] for x in menu["dishes"]):
@@ -615,6 +643,10 @@ async def respond(uid, token, text, emit, *, voice=False):
         except RuleError as exc:
             response = message("blocked", str(exc))
         if response["kind"] in ("refuse", "unavailable"):
-            bot.state["offer_options"] = True
+            bot.flow.enter(Phase.ALTERNATIVES)
+        if response["kind"] == "blocked" and bot.flow.phase in CHECKOUT:
+            bot.flow.enter(Phase.READY)
+        bot.state["last_prompt"] = response["text"]
+        response["conversation"] = bot.flow.public()
         store.chat_state(uid, bot.state)
         return response
