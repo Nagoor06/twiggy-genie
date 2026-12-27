@@ -1,4 +1,8 @@
 "use strict";
+// The static GitHub demo supplies a private, in-tab transport before loading this UI.
+const demo = window.twiggyDemo;
+const request = demo ? demo.request : window.fetch.bind(window);
+const assetRoot = demo ? "app/static/" : "/static/";
 const $ = selector => document.querySelector(selector);
 const paths = {
   home:"M3 11 12 3l9 8v10h-6v-7H9v7H3Z",
@@ -107,7 +111,7 @@ async function requestJSON(path, body, method) {
     const ctl=new AbortController();
     const timer=setTimeout(()=>ctl.abort(),i===0&&verb==="GET"?15000:30000);
     try{
-      const response=await fetch("/api/"+path,{
+      const response=await request("/api/"+path,{
         method:verb, signal:ctl.signal, cache:"no-store", credentials:"same-origin",
         headers:body===undefined?{}:{"Content-Type":"application/json"},
         body:body===undefined?undefined:JSON.stringify(body)
@@ -182,7 +186,7 @@ function profile() {
   $("#diet").textContent={veg:"Vegetarian",nonveg:"Non-vegetarian",jain:"Jain",eggetarian:"Eggetarian"}[p.diet];
   $("#allergies").textContent=p.allergens.map(pretty).join(", ")||"None set";
   $("#budget").textContent=money(p.budget);
-  $("#connected").textContent="Ready to order";
+  $("#connected").textContent=demo?"Demo · This tab only":"Ready to order";
   $("#mobile-city").textContent=p.city;
   $("#mobile-diet").textContent=$("#diet").textContent;
   $("#mobile-budget").textContent=money(p.budget);
@@ -313,6 +317,11 @@ $("#account").onclick=()=>{
   if(needsLogin)return signInAgain();
   $("#login-prefs").hidden=false;
   if(!data)return notify("Still connecting. Try again shortly.");
+  if(demo){
+    $("#auth").hidden=$("#logout").hidden=true;
+    $("#identity").textContent="This GitHub demo runs in your tab. Use sample details. Reload to reset the session and all simulated orders.";
+    return modal($("#login"));
+  }
   $("#identity").textContent=data.email||"You’re ordering as a guest. Sign in to load your saved profile, or create an account to save these preferences. Guest orders stay separate.";
   $("#auth").hidden=!!data.email; $("#logout").hidden=!data.email;
   modal($("#login"));
@@ -357,7 +366,7 @@ function watch(order) {
   discover.navigate("talk");
   const badge=node("div","Tracking "+order.order_id+"…","live");
   $("#messages").append(badge);
-  const s=new EventSource("/api/orders/"+order.order_id+"/events");
+  const s=demo ? demo.watch(order.order_id) : new EventSource("/api/orders/"+order.order_id+"/events");
   watchers.set(order.order_id,s);
   s.onerror=()=>{if(s.readyState===EventSource.CLOSED) {
     watchers.delete(order.order_id);
@@ -395,7 +404,7 @@ function illustration(dish) {
   const use=document.createElementNS(svg.namespaceURI,"use");
   svg.setAttribute("aria-hidden","true");
   svg.setAttribute("class","dish-art "+kind);
-  use.setAttribute("href","/static/food.svg?v=3#"+kind);
+  use.setAttribute("href",assetRoot+"food.svg?v=3#"+kind);
   svg.append(use);
   return svg;
 }
@@ -504,7 +513,7 @@ async function send(raw, fromVoice=false, visibleText=""){
   if(!fromVoice && smallScreen.matches)input.blur();
   input.value="";input.rows=1;
   const messages=$("#messages"), reply=node("div",undefined,"reply"), img=node("img");
-  img.src="/static/genie.svg";img.alt="";
+  img.src=assetRoot+"genie.svg";img.alt="";
   const answer=node("div",undefined,"answer"), steps=node("details",undefined,"steps");
   const title=node("summary","How Genie helped"), output=node("p","","reply-text");
   const progress=node("div","Thinking","thinking");
@@ -519,7 +528,7 @@ async function send(raw, fromVoice=false, visibleText=""){
   const ctl=new AbortController();
   const deadline=setTimeout(()=>ctl.abort(),75000);
   try{
-    const response=await fetch("/api/chat",{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json"},
+    const response=await request("/api/chat",{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json"},
       body:JSON.stringify({message,voice:fromVoice})});
     if(response.status===401){
       await connect();

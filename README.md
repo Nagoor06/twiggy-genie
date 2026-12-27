@@ -6,9 +6,11 @@ Order from a seeded food catalogue through an MCP client or a streaming web chat
 
 ## Try the ordering flow
 
-For the latest version, [run the GitHub source locally](#run-locally). The links below point to an older hosted snapshot. It does not receive GitHub updates automatically.
+### GitHub Pages demo
 
-[Open Twiggy Genie](https://twiggy-genie-nagoor06.onrender.com/) · [Restaurants](https://twiggy-genie-nagoor06.onrender.com/#restaurants) · [API docs](https://twiggy-genie-nagoor06.onrender.com/docs) · [Health](https://twiggy-genie-nagoor06.onrender.com/health) · [Live checks](https://github.com/Nagoor06/twiggy-genie/actions/workflows/live-demo.yml)
+The [browser build](index.html) uses the same conversation state machine, menu, SQLite cart and simulated checkout as the server. The first visit downloads Pyodide from jsDelivr. Each tab has its own temporary guest session. Reloading clears the entire session. Use sample details. There is no payment, real delivery, remote account or MCP endpoint on Pages.
+
+For a quick local preview, run `python -m http.server 8080 --bind 127.0.0.1` from the repository root and open [the demo](http://127.0.0.1:8080/). For the complete FastAPI service with account sign-in and MCP, [run the server](#run-locally).
 
 No sign-up is required. Use **Restaurants** to browse open restaurants in your chosen city, filter by cuisine or search by name. Filter for vegetarian food, ₹300 or less, 4+ stars or delivery in 30 minutes. Sort by rating, fastest available delivery or lowest starting price. Open a restaurant, search within its menu and choose a variant to compare price, ETA, spice and allergen labels before adding it. Each menu shows dishes allowed by your saved diet, allergen exclusions and budget. The ETA on a restaurant card is for its quickest eligible dish. Restaurant and dish ratings come directly from the original JSON. These are simulated restaurants. Each branch has a cover design with its initials and branch number. The illustrations represent cuisines and are shared across branches.
 
@@ -20,19 +22,17 @@ Use Hyderabad, non-vegetarian and ₹1,000. Say “Add chicken biryani”, “I 
 
 The budget is a limit per order. A ₹286 basket has ₹714 of room under a ₹1,000 limit. Placing it leaves the same ₹1,000 limit available for the next order. There is no payment balance.
 
-Choose **Spicy & bold** and open **How Genie helped** to see a short summary of the menu and cart checks. Select **Not now** and open Orders to check that nothing was placed. Use synthetic details only. The first visit after idle time can take a minute.
+Choose **Spicy & bold** and open **How Genie helped** to see a short summary of the menu and cart checks. Select **Not now** and open Orders to check that nothing was placed. Use synthetic details only. Reloading the browser demo starts a new session.
 
-- MCP endpoint `https://twiggy-genie-nagoor06.onrender.com/mcp` (Streamable HTTP with a bearer token).
-- Get a fresh token via `POST https://twiggy-genie-nagoor06.onrender.com/api/eval/token` with the profile JSON shown below. Each request creates a separate identity.
-- With the dependencies installed, run `python mcp_demo.py --base https://twiggy-genie-nagoor06.onrender.com` to discover all eight tools and build a preview.
+### Publish the browser demo
 
-## Deploy your own copy
+Use **Settings → Pages → Deploy from a branch** and publish the root of `gh-pages`. The static build contains `index.html`, `pages/`, the browser assets, the Python modules listed in `pages/worker.js` and the restaurant and dish JSON files. The worker handles eligible menus, conversation and orders in memory. It never calls a separate hosted API. A new release must update the deployment branch.
 
-[Deploy to Render](https://render.com/deploy?repo=https://github.com/Nagoor06/twiggy-genie) uses the public source on the default branch. Review the free Docker web service before creating it. For a fork, replace the repository URL in this link. The server automatically accepts the exact hostname Render assigns and uses secure cookies. No API key is required.
+With Playwright and Chromium installed, run `python -m tests.pages_check`. This exercises the app under a repository subpath and checks that no server requests escape the demo. It loads the pinned runtime over HTTPS. For an offline test, set `PYODIDE_CACHE` to the directory containing the same Pyodide distribution and wheels.
 
-This demo uses temporary SQLite storage. Accounts, carts and orders reset on sleep, restart or redeployment. Use synthetic details only. The first request after idle time can be slow. Keep the tab open while it connects. If a menu fails to load, use **Retry this menu**. After an interrupted checkout, check the cart and order history before trying again. For durable accounts attach a persistent volume and set `TWIGGY_DB` to a writable file there. Automatic redeploys are off. After later changes deploy the latest commit from the dashboard.
+### Earlier server demo
 
-Open the assigned HTTPS URL in a private window, try **Spicy & bold**, and inspect the preview before confirming a simulated order. The public MCP endpoint is the same origin with `/mcp` appended. Use the token instructions below or run `python mcp_demo.py --base https://YOUR_HOST` to test the deployed server end to end up to preview.
+The [previous server snapshot](https://twiggy-genie-nagoor06.onrender.com/) is separate from the GitHub Pages demo and may run older dialogue code. It uses temporary storage. Its [API docs](https://twiggy-genie-nagoor06.onrender.com/docs) and `/mcp` endpoint require a running server. Use the local server below to test the latest MCP version.
 
 ## Run locally
 

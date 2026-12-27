@@ -3,7 +3,6 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-import httpx
 from pydantic import Field
 
 from .catalog import (ALIAS_GROUPS, ALIASES, ALLERGENS, CUISINES, DISHES, RESTAURANTS,
@@ -157,6 +156,8 @@ async def interpret(message):
     key, model = os.getenv("GENIE_API_KEY"), os.getenv("GENIE_MODEL")
     if not key or not model:
         return {}
+    import httpx
+
     fn = {"name": "suggest_search", "description": "Extract catalogue search hints only",
           "parameters": SearchHints.model_json_schema()}
     prompt = ("Map the request to a dish query or cuisine. If unclear or a restriction cannot be "

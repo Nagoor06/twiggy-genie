@@ -7,7 +7,6 @@ from . import store, dialogue, matching
 from .catalog import DISHES, RESTAURANTS, RuleError, conflict
 from .commerce import change_preference, customer
 from .conversation import Action, CHECKOUT, Conversation, LISTS, Phase
-from .protocol import connected, invoke
 
 
 def summary(name, data):
@@ -34,8 +33,8 @@ def show_cart(cart):
 
 
 class Genie:
-    def __init__(self, uid, session, emit):
-        self.uid, self.session, self.emit = uid, session, emit
+    def __init__(self, uid, invoke, emit):
+        self.uid, self.invoke, self.emit = uid, invoke, emit
         self.profile = customer(uid)
         self.flow = Conversation(store.chat_state(uid))
         self.state = self.flow.data
@@ -43,7 +42,7 @@ class Genie:
     async def call(self, name, **kwargs):
         await self.emit("tool", {"name": name})
         try:
-            data = await invoke(self.session, name, kwargs)
+            data = await self.invoke(name, kwargs)
         except RuleError:
             await self.emit("result", {"name": name, "summary": "Request blocked"})
             raise
@@ -635,18 +634,27 @@ class Genie:
                        "diet, exclusions, time and budget. Would you like other options?")
 
 
+async def run_turn(bot, text, *, voice=False):
+    """Share state management between the MCP server and the in-tab simulator."""
+    try:
+        response = await bot.turn(text, voice=voice)
+    except RuleError as exc:
+        response = message("blocked", str(exc))
+    if response["kind"] in ("refuse", "unavailable"):
+        bot.flow.enter(Phase.ALTERNATIVES)
+    if response["kind"] == "blocked" and bot.flow.phase in CHECKOUT:
+        bot.flow.enter(Phase.READY)
+    bot.state["last_prompt"] = response["text"]
+    response["conversation"] = bot.flow.public()
+    store.chat_state(bot.uid, bot.state)
+    return response
+
+
 async def respond(uid, token, text, emit, *, voice=False):
+    from .protocol import connected, invoke
+
     async with connected(token) as session:
-        bot = Genie(uid, session, emit)
-        try:
-            response = await bot.turn(text, voice=voice)
-        except RuleError as exc:
-            response = message("blocked", str(exc))
-        if response["kind"] in ("refuse", "unavailable"):
-            bot.flow.enter(Phase.ALTERNATIVES)
-        if response["kind"] == "blocked" and bot.flow.phase in CHECKOUT:
-            bot.flow.enter(Phase.READY)
-        bot.state["last_prompt"] = response["text"]
-        response["conversation"] = bot.flow.public()
-        store.chat_state(uid, bot.state)
-        return response
+        async def call_tool(name, args):
+            return await invoke(session, name, args)
+
+        return await run_turn(Genie(uid, call_tool, emit), text, voice=voice)

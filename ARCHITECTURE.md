@@ -18,6 +18,12 @@ flowchart TD
 
 Genie uses a fresh SDK session per turn. Its HTTP transport dispatches ASGI requests in the same process. Each MCP request passes through the bearer check. The external client test uses an actual TCP socket. The model, when enabled, sees only an ambiguous user message, dish names and cuisines. It can return search hints. It has no checkout capability. The controller alone decides which tools to invoke.
 
+## GitHub Pages runtime
+
+The demo entry point loads the same UI from the repository subpath. A dedicated worker runs the common Python dialogue and commerce modules using Pyodide with Pydantic and SQLite. Browser messages are serialized. Each page load creates an isolated guest with a temporary in-memory filesystem. The worker accepts a fixed set of UI routes and dispatches the eight operations directly to the commerce functions. No server credentials, external model, payment or account services are involved. The browser's own speech recognition may use a network service.
+
+The full server runs each turn through the MCP client. Both paths call the same turn handler and share validation, cart revisions, preview expiry and confirmation checks. The simulator offers no cross-device continuity or trusted server boundary. Its order status watcher reads the local store, while the full server uses a live event stream.
+
 ## Storage and isolation
 
 | Table | Ownership and purpose |
